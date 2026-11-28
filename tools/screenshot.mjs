@@ -47,6 +47,6 @@ console.log(await b.ev(`(() => { const g = window.__asteroidsGameInstance, t = d
   return 'playfield ' + Math.round(f.width) + 'x' + Math.round(f.height) + ' ' + (g.rotated ? '3:4' : '4:3') + ', buttons '
     + (t.classList.contains('sides') ? 'at the sides' : t.classList.contains('two-row') ? 'below, two rows' : 'below, one row')
     + (t.classList.contains('small') ? ', small' : t.classList.contains('big') ? ', big' : '')
-    + (g.splitHeader ? ', header beside' : '') + (g.noFooter ? ', no footer' : ''); })()`));
+    + (g.noFooter ? ', no footer' : ''); })()`));
 console.log(`saved ${out}`);
 b.close();

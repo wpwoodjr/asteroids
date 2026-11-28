@@ -1,7 +1,7 @@
-// Layout at different screen sizes and display scales: the header never wraps text
-// inside its buttons (it drops labels, then wraps onto two rows if it must), the
-// footer fits on one line, and overlays fit the playfield (shrinking, or scrolling
-// when shrinking would make them unreadable).
+// Layout at different screen sizes and display scales: there's no header (the
+// playfield goes to the top), menu buttons never wrap their text, the footer fits on
+// one line, and overlays fit the playfield (shrinking, or scrolling when shrinking
+// would make them unreadable).
 export default async function ({ send, ev, base, sleep }) {
   const out = [];
   const ok = (n, c, x = '') => out.push(`${c ? 'PASS' : 'FAIL'} ${n}${x ? ' — ' + x : ''}`);
@@ -16,19 +16,15 @@ export default async function ({ send, ev, base, sleep }) {
     await send('Page.navigate', { url: `${base}/asteroids.html` });
     await sleep(2500);
     const r = await ev(`(() => {
-      const h = document.querySelector('header'), f = document.querySelector('footer');
-      const lineHeight = Math.max(...[...h.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().height));
+      const f = document.querySelector('footer');
+      // (the start screen's smaller buttons: one line of text each, before it's scaled to fit)
+      const lineHeight = Math.max(...[...document.querySelectorAll('#screen-start :is(.btn-outline, .btn-gold, #btn-view-leaderboard)')]
+        .filter((b) => b.offsetParent).map((b) => b.offsetHeight));
       return {
-        // (a header split into the side areas fits when its blocks are on screen and clear of the playfield)
-        headerFits: !h.classList.contains('side') ? h.scrollWidth <= h.clientWidth + 1 : (() => {
-          const fr = document.getElementById('game-frame').getBoundingClientRect();
-          return [h.children[0], ...h.querySelectorAll('.settings-group')].every((el) => { const b = el.getBoundingClientRect();
-            return b.left >= 0 && b.right <= innerWidth && b.top >= 0 && (b.right <= fr.left - 2 || b.left >= fr.right + 2); });
-        })(),
+        noHeader: !document.querySelector('header'),
         tallestButton: Math.round(lineHeight),
         footerFits: f.scrollWidth <= f.clientWidth + 1,
         pageFits: document.documentElement.scrollWidth <= innerWidth + 1 && document.documentElement.scrollHeight <= innerHeight + 1,
-        mode: h.classList.contains('side') ? 'beside the playfield' : h.classList.contains('wrap') ? 'two rows' : h.classList.contains('compact') ? 'compact' : 'full',
         upright: window.__asteroidsGameInstance.rotated,
         aspect: document.getElementById('game-frame').getBoundingClientRect().width / document.getElementById('game-frame').getBoundingClientRect().height,
         buttonGap: document.getElementById('touch-controls').getBoundingClientRect().top - document.getElementById('game-frame').getBoundingClientRect().bottom - 2, // 2: the outline
@@ -37,7 +33,7 @@ export default async function ({ send, ev, base, sleep }) {
           return [f.left - 2 - l.getBoundingClientRect().right, r.getBoundingClientRect().left - (f.right + 2)]; })()
       };
     })()`);
-    ok(`${label}: header fits (${r.mode})`, r.headerFits);
+    ok(`${label}: no header`, r.noHeader);
     ok(`${label}: no button text wraps`, r.tallestButton <= 40, `tallest button ${r.tallestButton}px`);
     ok(`${label}: footer fits on one line`, r.footerFits);
     ok(`${label}: page fits the screen`, r.pageFits);
@@ -63,8 +59,9 @@ export default async function ({ send, ev, base, sleep }) {
     }
   }
   // Two-row touch buttons (Hyperspace and Pause on a second row) only when it doesn't
-  // shrink the playfield: phone in portrait fullscreen has room; landscape doesn't
-  for (const [label, width, height, wantTwoRows] of [['portrait fullscreen', 852, 883, true], ['landscape', 883, 796, false]]) {
+  // shrink the playfield: the unfolded screen turned, in fullscreen, has room; a shorter
+  // window doesn't
+  for (const [label, width, height, wantTwoRows] of [['unfolded, fullscreen, turned', 883, 852, true], ['landscape', 883, 796, false]]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2.4375, mobile: true });
     await send('Page.navigate', { url: `${base}/asteroids.html` });
     await sleep(2500);
@@ -100,12 +97,12 @@ export default async function ({ send, ev, base, sleep }) {
   ok('portrait phone: upright playfield is much bigger than 4:3 would be', u.w * u.h > 1.5 * u.w * (u.w * 3 / 4), `${Math.round(u.w)}x${Math.round(u.h)}`);
   ok('portrait phone: canvas is portrait too', u.canvas[1] > u.canvas[0], u.canvas.join('x'));
   ok('portrait phone: start screen fits on the playfield, at 90% or more', !u.grown && u.scale >= 0.9, `scale ${u.scale.toFixed(2)}`);
-  // A playfield limited by the width uses <main>'s side padding, lining up with the header
+  // A playfield limited by the width reaches the page's side margins
   const edges = await ev(`(() => {
-    const f = document.getElementById('game-frame').getBoundingClientRect(), h = document.querySelector('header').getBoundingClientRect();
-    return { left: f.left - 2 - h.left, right: h.right - (f.right + 2) }; // 2: the outline outside the frame
+    const f = document.getElementById('game-frame').getBoundingClientRect(), b = document.body.getBoundingClientRect(), st = getComputedStyle(document.body);
+    return { left: f.left - 2 - (b.left + parseFloat(st.paddingLeft)), right: b.right - parseFloat(st.paddingRight) - (f.right + 2) }; // 2: the outline outside the frame
   })()`);
-  ok('portrait phone: playfield reaches the edges of the header', Math.abs(edges.left) <= 1 && Math.abs(edges.right) <= 1, JSON.stringify(edges));
+  ok("portrait phone: playfield reaches the page's side margins", Math.abs(edges.left) <= 1 && Math.abs(edges.right) <= 1, JSON.stringify(edges));
 
   // A short phone in landscape: the start screen doesn't fit the playfield. Menus never
   // go past the playfield, so it shrinks (or scrolls, rather than shrink below 50%),
@@ -136,57 +133,38 @@ export default async function ({ send, ev, base, sleep }) {
   // On a landscape phone the touch buttons go to the sides, which makes the playfield
   // much bigger than with them below (310x232 before). Each hand's buttons stand in a
   // column (left: rotate left, rotate right, Hyperspace; right: Fire, Thrust, Pause, top
-  // to bottom), with the top one halfway up the window.
+  // to bottom), with the top one level with the middle of the playfield.
   const sd = await ev(`(() => {
     const box = (id) => document.getElementById(id).getBoundingClientRect(), f = box('game-frame');
     const mid = (id) => { const b = box(id); return b.top + b.height / 2; };
     return { sides: document.getElementById('touch-controls').classList.contains('sides'), frame: [f.width, f.height],
       leftOrder: box('btn-touch-left').top < box('btn-touch-right').top && box('btn-touch-right').top < box('btn-touch-hyperspace').top,
       rightOrder: box('btn-touch-fire').top < box('btn-touch-thrust').top && box('btn-touch-thrust').top < box('btn-touch-pause').top,
-      middles: [mid('btn-touch-left'), mid('btn-touch-fire')], half: innerHeight / 2,
+      middles: [mid('btn-touch-left'), mid('btn-touch-fire')], half: f.top + f.height / 2,
       // (how far each column's bottom is above the play area's)
       aboveBottom: ['btn-touch-hyperspace', 'btn-touch-pause'].map((id) => Math.round(document.querySelector('main').getBoundingClientRect().bottom - box(id).bottom)),
-      // (how far each column's top is below the header's blocks above it, when they're there)
-      belowHeader: [['btn-touch-left', 0], ['btn-touch-fire', 1]].map(([id, i]) => { const g = document.querySelectorAll('header .settings-group')[i];
-        return document.querySelector('header').classList.contains('side') ? Math.round(box(id).top - g.getBoundingClientRect().bottom) : null; }),
+      // (how far each column's top is below the play area's)
+      belowTop: ['btn-touch-left', 'btn-touch-fire'].map((id) => Math.round(box(id).top - document.querySelector('main').getBoundingClientRect().top)),
       clear: box('btn-touch-hyperspace').right <= f.left - 2 && box('btn-touch-fire').left >= f.right + 2 };
   })()`);
   ok('landscape phone: touch buttons at the sides', sd.sides);
   ok('landscape phone: playfield much bigger with them there', sd.frame[0] * sd.frame[1] > 1.5 * 310 * 232, sd.frame.map(Math.round).join('x'));
   ok('landscape phone: side buttons in order, top to bottom', sd.leftOrder && sd.rightOrder);
-  // (or as near as they can be while keeping clear of the header's blocks above them
-  // and the bottom of the play area)
-  ok('landscape phone: rotate left and Fire halfway up, or as near as the header and the bottom allow',
-    sd.middles.every((m, i) => Math.abs(m - sd.half) <= 1 || (m > sd.half && Math.abs(sd.belowHeader[i] - 24) <= 1) || (m < sd.half && Math.abs(sd.aboveBottom[i]) <= 1)), JSON.stringify(sd));
+  // (or as near as they can be while staying in the play area)
+  ok("landscape phone: rotate left and Fire level with the playfield's middle, or as near as the play area allows",
+    sd.middles.every((m, i) => Math.abs(m - sd.half) <= 1 || (m > sd.half && Math.abs(sd.belowTop[i]) <= 1) || (m < sd.half && Math.abs(sd.aboveBottom[i]) <= 1)), JSON.stringify(sd));
   ok('landscape phone: side buttons clear of the playfield', sd.clear);
 
-  // ...and the header moves into the side areas above them, which makes the playfield
-  // bigger still (422x316 with the header on top): the logo and two settings above
-  // the left column, the other three above the right one, all clear of the playfield
-  const hs = await ev(`(() => {
-    const h = document.querySelector('header'), box = (el) => el.getBoundingClientRect(), f = box(document.getElementById('game-frame'));
-    const [left, right] = h.querySelectorAll('.settings-group'), logo = h.children[0];
-    return { side: h.classList.contains('side'), frame: [f.width, f.height],
-      leftSide: [logo, left].every((el) => box(el).right <= f.left - 2 && box(el).left >= 0),
-      rightSide: box(right).left >= f.right + 2 && box(right).right <= innerWidth,
-      above: box(left).bottom <= box(document.getElementById('btn-touch-left')).top && box(right).bottom <= box(document.getElementById('btn-touch-fire')).top,
-      settings: left.children.length + right.children.length };
-  })()`);
-  ok('landscape phone: header split into the side areas', hs.side);
-  ok('landscape phone: playfield bigger with the header there', hs.frame[0] * hs.frame[1] > 1.2 * 422 * 316, hs.frame.map(Math.round).join('x'));
-  ok('landscape phone: header blocks beside the playfield, above the buttons', hs.leftSide && hs.rightSide && hs.above, JSON.stringify(hs));
-  ok('landscape phone: all five settings buttons there (Gravity is on the start screen)', hs.settings === 5);
-
   // A very short landscape window (Chrome on the folded phone held sideways, about
-  // 961x278): columns of the large buttons don't fit, so the side columns use the small
-  // ones rather than falling back to buttons below (which left a 133x99 playfield)
+  // 961x278): the buttons go in side columns rather than below (which left a 133x99
+  // playfield)
   await send('Emulation.setDeviceMetricsOverride', { width: 961, height: 278, deviceScaleFactor: 2.4375, mobile: true });
   await sleep(600);
   const sh = await ev(`(() => { const t = document.getElementById('touch-controls'), f = document.getElementById('game-frame').getBoundingClientRect();
     const hy = document.getElementById('btn-touch-hyperspace').getBoundingClientRect(), pa = document.getElementById('btn-touch-pause').getBoundingClientRect();
     return { sides: t.classList.contains('sides'), small: t.classList.contains('small'), frame: [f.width, f.height],
       onScreen: hy.bottom <= innerHeight && pa.bottom <= innerHeight, fits: document.documentElement.scrollHeight <= innerHeight + 1 }; })()`);
-  ok('short landscape window: small side columns', sh.sides && sh.small, JSON.stringify(sh));
+  ok('short landscape window: side columns', sh.sides, JSON.stringify(sh));
   ok('short landscape window: playfield keeps a playable size', sh.frame[0] >= 280, sh.frame.map(Math.round).join('x'));
   ok('short landscape window: buttons on screen, page fits', sh.onScreen && sh.fits);
 
@@ -200,39 +178,28 @@ export default async function ({ send, ev, base, sleep }) {
     await sleep(600);
     const nf = await ev(`(() => { const f = document.getElementById('game-frame').getBoundingClientRect(), [l, r] = document.getElementById('touch-controls').children;
       return { hidden: getComputedStyle(document.querySelector('footer')).display === 'none', frame: [f.width, f.height],
-        lowest: Math.max(f.bottom + 2, l.getBoundingClientRect().bottom, r.getBoundingClientRect().bottom), fits: document.documentElement.scrollHeight <= innerHeight + 1 }; })()`);
+        lowest: Math.max(l.getBoundingClientRect().bottom, r.getBoundingClientRect().bottom), playfieldBottom: f.bottom + 2, sides: document.getElementById('touch-controls').classList.contains('sides'), fits: document.documentElement.scrollHeight <= innerHeight + 1 }; })()`);
     const label = `no footer ${w}x${h}${inset ? ', with a gesture strip' : ''}`;
     ok(`${label}: footer hidden`, nf.hidden);
     if (!inset) ok(`${label}: playfield bigger without it`, nf.frame[0] * nf.frame[1] > 1.05 * before, nf.frame.map(Math.round).join('x'));
-    ok(`${label}: playfield and buttons clear of the bottom, page fits`, nf.lowest <= h - Math.max(8, inset) + 0.5 && nf.fits, JSON.stringify(nf));
+    // (the buttons stay above a gesture-bar strip; so does the playfield with the buttons
+    // below it, but with them at the sides it goes down into the strip: it isn't tapped)
+    ok(`${label}: buttons clear of the bottom, playfield ${inset ? 'into the strip, ' : ''}on the page, page fits`,
+      nf.lowest <= h - Math.max(8, inset) + 0.5 && nf.playfieldBottom <= h - (nf.sides ? 4 : Math.max(8, inset)) + 0.5 && nf.fits, JSON.stringify(nf));
   }
   }
 
-  // In a short window (the phone sideways, 961x330) the side columns, with the header's
-  // blocks above them, already fill nearly all the play area's height: there's no room
-  // for even the shortest pills, so the buttons stay round
+  // On the outer screen in Chrome, split with another app (442x296), the side columns
+  // fit on screen
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
-  await send('Emulation.setDeviceMetricsOverride', { width: 961, height: 330, deviceScaleFactor: 2.4375, mobile: true });
-  await sleep(600);
-  const pl = await ev(`(() => { const b = document.getElementById('btn-touch-left').getBoundingClientRect(), t = document.getElementById('touch-controls');
-    return { sides: t.classList.contains('sides'), pill: t.classList.contains('pill'), shape: +(b.width / b.height).toFixed(2) }; })()`);
-  ok('side buttons stay round where pills would not fit', pl.sides && !pl.pill && pl.shape === 1, JSON.stringify(pl));
-  // ...and they keep 24 px clear of the header's buttons above them, so a tap meant for
-  // Left or Fire doesn't land on a setting
-  const hg = await ev(`(() => { const g = document.querySelectorAll('header .settings-group'), r = (el) => el.getBoundingClientRect();
-    return [r(document.getElementById('btn-touch-left')).top - r(g[0]).bottom, r(document.getElementById('btn-touch-fire')).top - r(g[1]).bottom].map(Math.round); })()`);
-  ok('side buttons keep clear of the header beside the playfield', hg.every((gap) => gap >= 24), `gaps ${hg.join(', ')} px`);
-  // ...and of the header on top of the page, when it stays there (the outer screen in
-  // Chrome, split with another app: 442x296)
   await send('Emulation.setDeviceMetricsOverride', { width: 442, height: 296, deviceScaleFactor: 2.4375, mobile: true });
   await sleep(600);
-  const ht = await ev(`(() => { const h = document.querySelector('header'), r = (id) => document.getElementById(id).getBoundingClientRect();
-    return { side: h.classList.contains('side'), sides: document.getElementById('touch-controls').classList.contains('sides'),
-      gaps: ['btn-touch-left', 'btn-touch-fire'].map((id) => Math.round(r(id).top - h.getBoundingClientRect().bottom)),
-      onScreen: Math.max(r('btn-touch-hyperspace').bottom, r('btn-touch-pause').bottom) <= innerHeight,
+  const ht = await ev(`(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect();
+    return { sides: document.getElementById('touch-controls').classList.contains('sides'),
+      onScreen: Math.max(r('btn-touch-hyperspace').bottom, r('btn-touch-pause').bottom) <= innerHeight && Math.min(r('btn-touch-left').top, r('btn-touch-fire').top) >= m.top - 0.5,
       pill: document.getElementById('touch-controls').classList.contains('pill'), shape: +(r('btn-touch-left').height / r('btn-touch-left').width).toFixed(2),
-      aboveHalf: ['btn-touch-left', 'btn-touch-fire'].map((id) => Math.round(innerHeight / 2 - (r(id).top + r(id).height / 2))) }; })()`);
-  ok('side buttons keep clear of the header on top (442x296)', !ht.side && ht.sides && ht.gaps.every((gap) => gap >= 24) && ht.onScreen, JSON.stringify(ht));
+      aboveHalf: ['btn-touch-left', 'btn-touch-fire'].map((id) => { const f = r('game-frame'); return Math.round(f.top + f.height / 2 - (r(id).top + r(id).height / 2)); }) }; })()`);
+  ok('side columns on screen, in the play area (442x296)', ht.sides && ht.onScreen, JSON.stringify(ht));
   // ...and there, with no room below halfway for pills, they grow upwards instead
   ok('side pills grow upwards where there is no room below (442x296)', ht.pill && ht.shape > 1.2 && ht.aboveHalf.every((d) => d > 0), JSON.stringify(ht));
 
@@ -243,7 +210,7 @@ export default async function ({ send, ev, base, sleep }) {
   const rd = await ev(`(() => { const t = document.getElementById('touch-controls'), b = (id) => document.getElementById(id).getBoundingClientRect();
     return { sides: t.classList.contains('sides'), pill: t.classList.contains('pill'), shapes: ['btn-touch-left', 'btn-touch-fire'].map((id) => +(b(id).height / b(id).width).toFixed(2)),
       frame: Math.round(b('game-frame').width), onScreen: Math.max(b('btn-touch-hyperspace').bottom, b('btn-touch-pause').bottom) <= innerHeight }; })()`);
-  ok('side buttons are upright pills, with height to spare', rd.sides && rd.pill && rd.shapes.every((r) => r > 1.4) && rd.frame === 658 && rd.onScreen, JSON.stringify(rd));
+  ok('side buttons are upright pills, with height to spare', rd.sides && rd.pill && rd.shapes.every((r) => r > 1.4) && rd.frame === 711 && rd.onScreen, JSON.stringify(rd));
   // Last, where there's still room, a little more space between the buttons (16 px for
   // the large ones, not 8), when that changes nothing else: here at the sides, and below
   // the playfield on the unfolded screen in Chrome; not in the short 961x330 window,
@@ -253,11 +220,12 @@ export default async function ({ send, ev, base, sleep }) {
       gaps: t.classList.contains('sides') ? [r('btn-touch-right').top - r('btn-touch-left').bottom, r('btn-touch-thrust').top - r('btn-touch-fire').bottom].map(Math.round)
         : [r('btn-touch-right').left - r('btn-touch-left').right, r('btn-touch-fire').left - r('btn-touch-thrust').right].map(Math.round) }; })()`;
   const sp1 = await ev(spacing);
-  ok('more space between the side buttons where there is room (883x560)', sp1.sides && sp1.gaps.every((gap) => gap === 16) && sp1.frame === 658, JSON.stringify(sp1));
+  // (small buttons here: 12 px, not their usual 4)
+  ok('more space between the side buttons where there is room (883x560)', sp1.sides && sp1.gaps.every((gap) => gap === 12) && sp1.frame === 711, JSON.stringify(sp1));
   await send('Emulation.setDeviceMetricsOverride', { width: 883, height: 689, deviceScaleFactor: 2.4375, mobile: true });
   await sleep(600);
   const sp2 = await ev(spacing);
-  ok('more space between the buttons below the playfield where there is room (883x689)', !sp2.sides && sp2.gaps.every((gap) => gap === 16) && sp2.frame === 708, JSON.stringify(sp2));
+  ok('more space between the buttons below the playfield where there is room (883x689)', !sp2.sides && sp2.gaps.every((gap) => gap === 16) && sp2.frame === 769, JSON.stringify(sp2));
   await send('Emulation.setDeviceMetricsOverride', { width: 961, height: 330, deviceScaleFactor: 2.4375, mobile: true });
   await sleep(600);
   const sp3 = await ev(spacing);
@@ -271,7 +239,8 @@ export default async function ({ send, ev, base, sleep }) {
     return { rows: t.classList.contains('two-row'), frame: Math.round(r('game-frame').width),
       across: [r('btn-touch-right').left - r('btn-touch-left').right, r('btn-touch-fire').left - r('btn-touch-thrust').right].map(Math.round),
       down: [r('btn-touch-hyperspace').top - Math.max(r('btn-touch-left').bottom, r('btn-touch-right').bottom), r('btn-touch-pause').top - Math.max(r('btn-touch-thrust').bottom, r('btn-touch-fire').bottom)].map(Math.round) }; })()`);
-  ok('two rows: more space side by side, the usual between the rows (443x746)', sp4.rows && sp4.across.every((gap) => gap === 16) && sp4.down.every((gap) => gap === 8) && sp4.frame === 405, JSON.stringify(sp4));
+  // (between the rows only what the spare space below the buttons allows: 2 px here)
+  ok('two rows: more space side by side, little more between the rows (443x746)', sp4.rows && sp4.across.every((gap) => gap === 16) && sp4.down.every((gap) => gap >= 8 && gap <= 10) && sp4.frame === 423, JSON.stringify(sp4));
   // ...where the playfield leaves spare space below the buttons (the outer screen in
   // fullscreen), the second row moves down into it for more space between the rows:
   // the first row stays just under the playfield
@@ -310,18 +279,20 @@ export default async function ({ send, ev, base, sleep }) {
   const fn = await ev(`(() => { const f = document.querySelector('footer'), shown = (sel) => !!f.querySelector(sel).offsetParent;
     return { footer: !!f.offsetParent, list: shown('.footer-long'), name: shown('.footer-name'), fits: f.scrollWidth <= f.clientWidth + 1 }; })()`);
   ok('narrow footer: keeps the controls list, drops "ASTEROIDS", fits', fn.footer && fn.list && !fn.name && fn.fits, JSON.stringify(fn));
-  // The small side buttons are used only when they make the playfield 10% bigger than
-  // the large ones do: at 735x574 they do with a gesture strip (the footer stays, so
-  // the playfield is shorter with the large buttons below it), and not without one
+  // The small buttons are used only when they make the playfield 10% bigger than the
+  // large ones do: at 883x600 they do (small side columns, +12%), and at 735x574 not
   const smallButtons = async () => [await ev(`document.getElementById('touch-controls').classList.contains('small')`),
     `small buttons +${Math.round((await ev('window.__asteroidsGameInstance.smallGain') - 1) * 100)}%`];
-  let [isSmall, gain] = await smallButtons();
-  ok('small buttons for a big gain: used at 735x574 with a gesture strip', isSmall, gain);
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
+  await send('Emulation.setDeviceMetricsOverride', { width: 883, height: 600, deviceScaleFactor: 2.4375, mobile: true });
+  await sleep(600);
+  let [isSmall, gain] = await smallButtons();
+  ok('small buttons for a big gain: used at 883x600', isSmall, gain);
+  await send('Emulation.setDeviceMetricsOverride', { width: 735, height: 574, deviceScaleFactor: 2.925, mobile: true });
   await send('Page.navigate', { url: `${base}/asteroids.html` });
   await sleep(2500);
   [isSmall, gain] = await smallButtons();
-  ok('small buttons only for a big gain: not at 735x574 without one', !isSmall, gain);
+  ok('small buttons only for a big gain: not at 735x574', !isSmall, gain);
 
   // The pause menu's layout choices: Buttons cycles Auto, Large, Small and Shape cycles
   // Auto, Tall, Wide; each lays the page out again and is remembered
@@ -348,14 +319,14 @@ export default async function ({ send, ev, base, sleep }) {
     return r && window.__asteroidsGameInstance.state === 'PAUSED';
   })()`));
   ok('pause menu: no tooltips', await ev(`!document.querySelector('#screen-pause [title]')`));
-  // Sound: On/Off there too, the same setting as the header's sound button
-  const sound = `({ pause: document.getElementById('sound-status').textContent, header: document.getElementById('audio-status').textContent, muted: window.__asteroidsGameInstance.sound.muted })`;
+  // Sound: On/Off there too, the same setting as in Settings
+  const sound = `({ pause: document.getElementById('sound-status').textContent, settings: document.querySelector('#btn-settings-sound [data-sound-status]').textContent, muted: window.__asteroidsGameInstance.sound.muted })`;
   await ev(`document.getElementById('btn-pause-sound').click()`);
   const soundOff = await ev(sound);
   await ev(`document.getElementById('btn-pause-sound').click()`);
   const soundOn = await ev(sound);
-  ok('pause menu: Sound turns the sound off and on, as the header button does',
-    soundOff.pause === 'OFF' && soundOff.muted && soundOff.header === 'MUTED' && soundOn.pause === 'ON' && !soundOn.muted && soundOn.header === 'SFX', JSON.stringify([soundOff, soundOn]));
+  ok("pause menu: Sound turns the sound off and on, and Settings' Sound says so too",
+    soundOff.pause === 'OFF' && soundOff.muted && soundOff.settings === 'OFF' && soundOn.pause === 'ON' && !soundOn.muted && soundOn.settings === 'ON', JSON.stringify([soundOff, soundOn]));
   // Sound on plays a sound, so you hear it's on (the one gravity coming on plays)
   ok('pause menu: Sound On plays a sound', await ev(`(() => {
     const g = window.__asteroidsGameInstance, b = document.getElementById('btn-pause-sound'), play = g.sound.playExtraLife.bind(g.sound);
@@ -408,15 +379,16 @@ export default async function ({ send, ev, base, sleep }) {
   ok('pause menu: Place back to Auto', await ev(`document.getElementById('btn-button-place').textContent.trim() === 'PLACE: AUTO' && !document.getElementById('touch-controls').classList.contains('sides')`));
 
   // Buttons at the sides win unless below makes the playfield clearly bigger: with the
-  // large buttons on the unfolded screen's Chrome window (and its gesture strip), the
-  // sides give a playfield 1% smaller than below, and that's where they go
+  // large buttons at 883x640 with a gesture strip, the sides give a playfield a little
+  // smaller than below, and that's where they go
+  await send('Emulation.setDeviceMetricsOverride', { width: 883, height: 640, deviceScaleFactor: 2.4375, mobile: true });
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 32 } });
   await ev(`localStorage.setItem('asteroids_settings', JSON.stringify({ layout: { landscape: { buttonSize: 'large' } } }))`);
   await send('Page.navigate', { url: `${base}/asteroids.html` });
   await sleep(2500);
   const ps = await ev(`(() => { const g = window.__asteroidsGameInstance, t = document.getElementById('touch-controls');
     return { sides: t.classList.contains('sides'), small: t.classList.contains('small'), gain: g.sidesGain }; })()`);
-  ok('buttons at the sides when below is only slightly bigger (large buttons, 883x689 with a gesture strip)',
+  ok('buttons at the sides when below is only slightly bigger (large buttons, 883x640 with a gesture strip)',
     ps.sides && !ps.small && ps.gain < 1, JSON.stringify(ps));
   // A Shape saved as Portrait (its old name) is taken as Tall
   await ev(`localStorage.setItem('asteroids_settings', JSON.stringify({ layout: { landscape: { viewShape: 'portrait' } } }))`);
@@ -427,18 +399,19 @@ export default async function ({ send, ev, base, sleep }) {
   await ev(`localStorage.removeItem('asteroids_settings')`);
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
 
-  // The diagnostics panel (triple-tap the logo) shows a table of the layouts tried,
-  // with the one picked ticked, and measures again when the window changes size
-  await ev(`(() => { const logo = document.getElementById('brand-logo');
-    for (let i = 0; i < 3; i++) logo.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); })()`);
+  // The diagnostics panel (triple-tap a menu's title: here the start screen's) shows a
+  // table of the layouts tried, with the one picked ticked, and measures again when the
+  // window changes size
+  await ev(`(() => { const title = document.querySelector('#screen-start .menu-title');
+    for (let i = 0; i < 3; i++) title.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); })()`);
   const diag = () => ev(`document.getElementById('diagnostics') ? document.getElementById('diagnostics').textContent : ''`);
   const d1 = await diag();
-  ok('diagnostics: table of the layouts tried, one picked', /shape +size +where +header +playfield/.test(d1) && (d1.match(/✓/g) || []).length === 1, d1.split('\n').filter((l) => /✓/.test(l)).join(''));
+  ok('diagnostics: table of the layouts tried, one picked', /shape +size +where +playfield/.test(d1) && (d1.match(/✓/g) || []).length === 1, d1.split('\n').filter((l) => /✓/.test(l)).join(''));
   await send('Emulation.setDeviceMetricsOverride', { width: 443, height: 746, deviceScaleFactor: 2.4375, mobile: true });
   await sleep(800);
   const d2 = await diag();
-  ok('diagnostics: measured again after a resize', d2.includes('window 443x746') && d2.includes('3:4  ') && (d2.match(/✓/g) || []).length === 1,
-    d2.split('\n').filter((l) => /window|✓/.test(l)).join(' | '));
+  ok('diagnostics: measured again after a resize', /page +443x746/.test(d2) && d2.includes('3:4  ') && (d2.match(/✓/g) || []).length === 1,
+    d2.split('\n').filter((l) => /page +|✓/.test(l)).join(' | '));
   // Its own Buttons and Shape buttons change the layout (the panel covers the pause menu's)
   for (let i = 0; i < 2; i++) await ev(`[...document.querySelectorAll('#diagnostics button')].find((b) => b.textContent.startsWith('Shape')).click()`);
   await sleep(300);
@@ -463,14 +436,14 @@ export default async function ({ send, ev, base, sleep }) {
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
 
   // The touch buttons follow the playfield when the layout changes without a window
-  // resize event (as when entering fullscreen on some phones): here the header grows
+  // resize event (as when entering fullscreen on some phones): here the footer grows
   // taller, then back
-  await send('Emulation.setDeviceMetricsOverride', { width: 852, height: 883, deviceScaleFactor: 2.4375, mobile: true });
+  await send('Emulation.setDeviceMetricsOverride', { width: 883, height: 852, deviceScaleFactor: 2.4375, mobile: true });
   await send('Page.navigate', { url: `${base}/asteroids.html` });
   await sleep(2500);
-  for (const [step, pad] of [['header grows', '80px'], ['header shrinks back', '']]) {
+  for (const [step, pad] of [['footer grows', '80px'], ['footer shrinks back', '']]) {
     const gap = await ev(`new Promise((done) => {
-      document.querySelector('header').style.paddingBottom = '${pad}';
+      document.querySelector('footer').style.paddingBottom = '${pad}';
       setTimeout(() => done(document.getElementById('touch-controls').getBoundingClientRect().top -
         document.getElementById('game-frame').getBoundingClientRect().bottom), 300);
     })`);
@@ -534,16 +507,110 @@ export default async function ({ send, ev, base, sleep }) {
   const after = await ev(layout);
   ok('outer screen: same layout after going taller and back', before === after, `${before} -> ${after}`);
 
+  // A gesture strip the browser reports but that's below the page, not on it (Chrome on
+  // the unfolded screen with the camera cutout at the bottom: the page ends at 795 of
+  // 852 px and a 56 px strip is reported) is left out once a tap has shown where the
+  // page is on the screen; turned round, the page reaches the bottom and the 32 px strip
+  // is kept. (Headless Chromium gives taps no screen offset, so a tap is stood in for by
+  // pageTopMeasured() with the phone's 162 px, and Chrome's window is made to fill the
+  // screen, as on the phone.)
+  const asOnPhone = `(() => { const keep = {};
+    for (const p of ['outerWidth', 'outerHeight']) keep[p] = Object.getOwnPropertyDescriptor(window, p);
+    Object.defineProperty(window, 'outerWidth', { value: screen.width, configurable: true });
+    Object.defineProperty(window, 'outerHeight', { value: screen.height, configurable: true });
+    window.__restoreOuter = () => { for (const p of ['outerWidth', 'outerHeight']) { if (keep[p]) Object.defineProperty(window, p, keep[p]); else delete window[p]; } };
+    const g = window.__asteroidsGameInstance; g.pageTops = {}; localStorage.removeItem('asteroids_page_tops'); })()`;
+  const done = `(() => { const g = window.__asteroidsGameInstance; window.__restoreOuter(); g.pageTops = {}; localStorage.removeItem('asteroids_page_tops'); g.resize(); })()`;
+  const stripAfterTap = (top) => ev(`(() => { const g = window.__asteroidsGameInstance, before = g.gestureStrip();
+    g.pageTopMeasured(${top}); g.resize();
+    const r = (id) => document.getElementById(id).getBoundingClientRect(), t = document.getElementById('touch-controls');
+    const lowest = t.classList.contains('sides') ? Math.max(r('btn-touch-hyperspace').bottom, r('btn-touch-pause').bottom) : t.getBoundingClientRect().bottom;
+    return { before, strip: g.gestureStrip(), clear: Math.round(innerHeight - lowest), used: g.tapsPlacePage() }; })()`);
+  const phone = async (h, inset, outer = true) => {
+    await send('Emulation.setDeviceMetricsOverride', { width: 883, height: h, screenWidth: 883, screenHeight: 852, deviceScaleFactor: 2.4375, mobile: true });
+    await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: inset } });
+    await sleep(600);
+    if (outer) await ev(asOnPhone);
+  };
+  for (const [h, inset, want] of [[633, 56, 0], [689, 32, 32]]) {
+    await phone(h, inset);
+    const gs = await stripAfterTap(162);
+    ok(`gesture strip ${inset} px reported, page ${h} px tall from 162 px down: ${want ? 'kept' : 'left out'}`,
+      gs.used && gs.before === inset && gs.strip === want && gs.clear >= Math.max(want, 8) - 1 && (want || gs.clear < inset - 8), JSON.stringify(gs));
+    await ev(done);
+  }
+  // All or none: a page reaching a little way into the strip keeps all of it
+  await phone(650, 56);
+  let gs = await stripAfterTap(162);
+  ok('a page reaching a little way into the strip keeps all of it', gs.strip === 56, JSON.stringify(gs));
+  await ev(done);
+  // A measurement is kept for its setup, and for next time: after a reload it's used
+  // before any tap
+  await phone(633, 56);
+  await stripAfterTap(162);
+  await send('Page.navigate', { url: `${base}/asteroids.html` });
+  await sleep(2500);
+  await ev(asOnPhone.replace("g.pageTops = {}; localStorage.removeItem('asteroids_page_tops');", ''));
+  ok("a measurement is kept for the setup, and for next time", await ev(`(() => { const g = window.__asteroidsGameInstance;
+    return Object.keys(g.pageTops).length === 1 && g.gestureStrip() === 0; })()`));
+  // The diagnostics panel's Reset taps forgets them, saved ones too
+  await ev(done);
+  await ev(asOnPhone);
+  await ev(`window.__asteroidsGameInstance.pageTopMeasured(162)`);
+  ok("diagnostics: Reset taps forgets the page's measured place", await ev(`(() => { const g = window.__asteroidsGameInstance;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', key: 'D', ctrlKey: true, shiftKey: true }));
+    const before = g.gestureStrip();
+    [...document.querySelectorAll('#diagnostics button')].find((b) => b.textContent === 'Reset taps').click();
+    const r = before === 0 && g.gestureStrip() === 56 && !Object.keys(g.pageTops).length && !localStorage.getItem('asteroids_page_tops');
+    document.getElementById('diagnostics').remove(); return r; })()`));
+  await ev(done);
+  // Not used: when Chrome's window doesn't fill the screen (split screen), when the
+  // screen and page units differ (Chrome stuck at a larger display scale: window 883
+  // wide, page 735), in fullscreen, or while initials are being typed
+  await phone(633, 56, false);
+  ok('a window smaller than the screen: the reported strip is kept', await ev(`(() => { const g = window.__asteroidsGameInstance;
+    g.pageTops = { [g.screenKey()]: 162 }; const r = !g.tapsPlacePage() && g.gestureStrip() === 56; g.pageTops = {}; return r; })()`));
+  await ev(asOnPhone);
+  ok('screen and page units differ: the reported strip is kept', await ev(`(() => { const g = window.__asteroidsGameInstance;
+    Object.defineProperty(window, 'outerWidth', { value: innerWidth + 148, configurable: true });
+    g.pageTops = { [g.screenKey()]: 162 }; const r = !g.tapsPlacePage() && g.gestureStrip() === 56; g.pageTops = {}; return r; })()`));
+  await ev(done);
+  // No measuring while initials are typed: a real tap (from the browser, not the page's
+  // own script, which the game ignores) is measured, but not with the initials box up
+  await ev(asOnPhone);
+  await ev(`(() => { const g = window.__asteroidsGameInstance; window.__measured = 0;
+    window.__realMeasured = g.pageTopMeasured; g.pageTopMeasured = () => { window.__measured++; }; })()`);
+  const realTap = async () => {
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 5, y: 5 }] });
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(100);
+  };
+  const realClick = async () => {
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: 5, y: 5, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+    await sleep(100);
+  };
+  await realClick();
+  const measuredClick = await ev('window.__measured');
+  await realTap();
+  const measuredOnMenu = await ev('window.__measured') - measuredClick;
+  await ev(`document.getElementById('initials-entry').classList.remove('hidden')`);
+  await realTap();
+  const measuredTyping = await ev('window.__measured') - measuredOnMenu - measuredClick;
+  await ev(`(() => { document.getElementById('initials-entry').classList.add('hidden');
+    window.__asteroidsGameInstance.pageTopMeasured = window.__realMeasured; })()`);
+  await ev(done);
+  ok('a touch is measured, but not a mouse click, and not while initials are typed', measuredClick === 0 && measuredOnMenu === 1 && measuredTyping === 0,
+    JSON.stringify({ measuredClick, measuredOnMenu, measuredTyping }));
+  await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
+
   // Fullscreen on the outer screen, with a camera cutout reported as a 75 px safe area at
-  // the top: the header moves down to sit just above the playfield, clear of the cutout
+  // the top: the playfield starts below it
   await send('Emulation.setDeviceMetricsOverride', { width: 443, height: 961, deviceScaleFactor: 2.4375, mobile: true });
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 75, left: 0, right: 0, bottom: 0 } });
   await send('Page.navigate', { url: `${base}/asteroids.html` });
   await sleep(2500);
-  const hd = await ev(`(() => { const h = document.querySelector('header').getBoundingClientRect(), f = document.getElementById('game-frame').getBoundingClientRect();
-    return { top: h.top, bottom: h.bottom, frameTop: f.top - 2 }; })()`);
-  ok('camera cutout: header is below it and above the playfield', hd.top >= 75 && hd.bottom <= hd.frameTop, JSON.stringify(hd));
-  ok('camera cutout: header sits just above the playfield', Math.abs(hd.frameTop - 4 - hd.bottom) <= 1, JSON.stringify(hd));
+  const hd = await ev(`({ frameTop: document.getElementById('game-frame').getBoundingClientRect().top - 2 })`);
+  ok('camera cutout: the playfield is below it', hd.frameTop >= 75, JSON.stringify(hd));
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
   return out;
 }

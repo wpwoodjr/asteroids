@@ -40,11 +40,12 @@ window.addEventListener('load', () => setTimeout(() => {
     const at = (el, type, button, buttons) =>
       el.dispatchEvent(new PointerEvent(type, { pointerType: 'mouse', button, buttons, bubbles: true, cancelable: true }));
     g.togglePause(); g.bullets.length = 0;
-    const footer = document.querySelector('footer'), headerBtn = document.getElementById('btn-scores');
+    // (the only buttons on screen while playing are the touch buttons: Left here)
+    const footer = document.querySelector('footer'), headerBtn = document.getElementById('btn-touch-left');
     at(footer, 'pointerdown', 0, 1); at(footer, 'pointerup', 0, 0);
     ok('left click off the playfield fires while playing', g.bullets.length === 1, `bullets=${g.bullets.length}`);
     at(headerBtn, 'pointerdown', 0, 1); at(headerBtn, 'pointerup', 0, 0);
-    ok('left click on a header button does not fire', g.bullets.length === 1, `bullets=${g.bullets.length}`);
+    ok('left click on a button does not fire', g.bullets.length === 1, `bullets=${g.bullets.length}`);
     at(footer, 'pointerdown', 2, 2);
     ok('right button off the playfield thrusts', g.keys.thrust === true);
     at(headerBtn, 'pointerup', 2, 0);

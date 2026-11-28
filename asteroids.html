@@ -36,6 +36,9 @@
     .invisible { visibility: hidden; }
 
     :root {
+      /* The gesture-bar strip at the bottom: the safe area the browser reports, or how
+         much of it is really on the page, once resize() knows (see gestureStrip()) */
+      --strip: env(safe-area-inset-bottom);
       --primary-color: #ffffff;
       --glow-color: rgba(255, 255, 255, 0.7);
       /* The page's colors: grays, and the accents */
@@ -63,23 +66,19 @@
       justify-content: space-between;
       /* Fill the visible screen. viewport-fit=cover (in the viewport tag) lets the page
          use the whole screen, including the strip beside a camera cutout that Android
-         otherwise leaves black in a fullscreen app. The top isn't padded by the cutout's
-         safe area, so the page draws into that strip just as it does in Chrome's own
-         fullscreen; the sides keep clear of rounded corners. At the bottom, only the
+         otherwise leaves black in a fullscreen app. The playfield keeps clear of the
+         cutout (the safe area at the top) and of rounded corners. At the bottom, only the
          footer line (about 1.5rem tall) sits in the gesture-bar strip; the touch
          buttons above it stay clear of it. */
       width: 100vw;
       height: 100vh;
       height: 100dvh;
-      /* The sides: 1.8% of the window's width (whole px), the same for the header,
-         playfield and footer, so their edges line up */
-      padding: 0.5rem max(1.8vw, env(safe-area-inset-right))
-               max(0.25rem, calc(env(safe-area-inset-bottom) - 1.5rem)) max(1.8vw, env(safe-area-inset-left));
+      /* The sides: 1.8% of the window's width (whole px), the same for the playfield
+         and footer, so their edges line up */
+      padding: max(0.5rem, env(safe-area-inset-top)) max(1.8vw, env(safe-area-inset-right))
+               max(0.25rem, calc(var(--strip) - 1.5rem)) max(1.8vw, env(safe-area-inset-left));
       padding-left: max(round(1.8vw, 1px), env(safe-area-inset-left));
       padding-right: max(round(1.8vw, 1px), env(safe-area-inset-right));
-    }
-    @media (min-width: 640px) {
-      body { padding-top: 1rem; }
     }
     /* Probe for reading the safe-area insets in the diagnostics panel */
     #safe-area-probe {
@@ -96,48 +95,6 @@
       50% { transform: none; animation-timing-function: cubic-bezier(0, 0, 0.2, 1); }
     }
 
-    /* --- Header: the logo, and the settings buttons in two groups (resize() puts one
-       at each side of the playfield when the touch buttons are at the sides) --- */
-    header {
-      width: 100%; max-width: 80rem; z-index: 20;
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 0.375rem 0.75rem;
-      font-size: 0.75rem; line-height: 1rem;
-    }
-    header > div { display: flex; align-items: center; gap: 0.5rem; }
-    header > div:first-child { gap: 0.75rem; }
-    .settings-group { display: flex; align-items: center; gap: 0.5rem; }
-    #brand-logo { font-size: 0.875rem; line-height: 1.25rem; letter-spacing: 0.05em; }
-    .header-btn {
-      display: flex; align-items: center; gap: 0.25rem; white-space: nowrap;
-      padding: 0.25rem 0.5rem; border: 1px solid var(--gray-700); border-radius: 0.25rem;
-      color: var(--gray-300); font-size: 0.75rem; line-height: 1rem;
-    }
-    .header-btn:hover { border-color: var(--gray-400); color: #ffffff; }
-    #btn-theme { padding-inline: 0.625rem; gap: 0.375rem; }
-    #btn-help { display: inline-block; } /* (not a flex box: "?" and " Help" as one line of text) */
-    /* Labels shown only on wider screens */
-    .wide-only { display: none; }
-    @media (min-width: 640px) {
-      header { font-size: 0.875rem; line-height: 1.25rem; }
-      #brand-logo { font-size: 1rem; line-height: 1.5rem; }
-      .wide-only { display: inline; }
-    }
-    /* When the header or footer doesn't fit on one line (larger display scale or zoom),
-       fitChrome() adds .compact: header buttons drop their text labels, and the footer
-       shows its short line instead of the controls list (before that, the footer tries
-       dropping its "ASTEROIDS": .no-name) */
-    header.compact .btn-label { display: none !important; }
-    /* Last resort on very narrow screens: let the header wrap onto a second row */
-    header.wrap, header.wrap > div, header.wrap .settings-group { flex-wrap: wrap; justify-content: center; row-gap: 0.375rem; }
-    /* With the touch buttons at the sides, the header may split into the side areas
-       above them (placed by resize()): the logo and the first settings group on the
-       left, the second group on the right. The page's top padding shrinks too. */
-    header.side { position: fixed; top: 0; left: 0; width: 0; height: 0; padding: 0; margin: 0; }
-    header.side > div:first-child, header.side .settings-group { position: absolute; }
-    header.side > div:last-child { display: contents; }
-    header.side #brand-logo { font-size: 11px; } /* no wider than the settings below it */
-    body.sides { padding-top: 0.5rem; }
     /* A word that shows a setting's state: on, off (dim), a warning (muted), gravity on */
     .status { font-weight: 700; }
     .lit { color: #ffffff; }
@@ -202,7 +159,7 @@
        and best games), gray to close a panel */
     .btn { font-family: 'Press Start 2P', monospace; font-size: 0.75rem; line-height: 1rem; border-radius: 0.25rem; }
     /* (colors and borders change smoothly on hover) */
-    .header-btn, .btn-primary, .btn-outline, .btn-setting, .btn-gold, #btn-view-leaderboard, #btn-reset-scores {
+    .btn-primary, .btn-outline, .btn-setting, .btn-gold, #btn-view-leaderboard, #btn-reset-scores {
       transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;
       transition-duration: 0.15s; transition-timing-function: var(--ease);
     }
@@ -444,54 +401,16 @@
     /* The footer goes when that makes the playfield bigger (see resize()); the bottom
        then keeps clear of a gesture-bar strip */
     body.no-footer footer { display: none; }
-    body.no-footer { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+    body.no-footer { padding-bottom: max(0.5rem, var(--strip)); }
+    /* With the touch buttons at the sides, the playfield is the lowest thing on the page
+       (apart from the footer), and it goes down into a gesture-bar strip too: it's only
+       looked at, never tapped. The side columns stay above the strip (see
+       buttonsBottom()). */
+    body.sides, body.sides.no-footer { padding-bottom: 0.25rem; }
   </style>
 </head>
 <body>
   <div id="safe-area-probe"></div>
-
-  <!-- Top Bar / Controls & Status -->
-  <header>
-    <div>
-      <span class="font-arcade vector-glow" id="brand-logo">ASTEROIDS</span>
-    </div>
-
-    <!-- Quick action buttons, in two groups (resize() puts one at each side of the
-         playfield when the touch buttons are at the sides) -->
-    <div>
-      <div class="settings-group">
-      <button id="btn-theme" class="header-btn" title="Change Vector Color Theme">
-        <!-- The ship, in the palette's ship color -->
-        <svg id="theme-indicator" width="17" height="12" viewBox="-13 -10 28 20" aria-hidden="true">
-          <path fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round"/>
-        </svg>
-        <!-- Nebula's starfighter instead (drawn by setTheme) -->
-        <canvas id="theme-ship-art" class="hidden" style="width: 20px; height: 15px" aria-hidden="true"></canvas>
-        <span id="theme-name" class="btn-label">Classic</span>
-      </button>
-
-      <button id="btn-audio" class="header-btn" title="Toggle Sound (M)">
-        <span id="audio-icon">🔊</span>
-        <span id="audio-status" class="btn-label wide-only">SFX</span>
-      </button>
-
-
-      </div>
-      <div class="settings-group">
-      <button id="btn-scores" class="header-btn" title="View Arcade Leaderboard">
-        🏆 <span class="btn-label wide-only">Scores</span>
-      </button>
-
-      <button id="btn-fullscreen" class="header-btn" title="Toggle Fullscreen Mode (F)">
-        ⛶ <span class="btn-label wide-only">Full</span>
-      </button>
-
-      <button id="btn-help" class="header-btn" title="View Controls & Help">
-        ?<span class="btn-label"> Help</span>
-      </button>
-    </div>
-    </div>
-  </header>
 
   <!-- Arcade Game Display Wrapper -->
   <main>
@@ -565,7 +484,10 @@
             🏆 HALL OF FAME
           </button>
         </div>
-        <button id="btn-start-settings" data-settings class="btn btn-outline menu-settings">SETTINGS</button>
+        <div class="button-row menu-settings">
+          <button id="btn-start-help" data-help class="btn btn-outline">HOW TO PLAY</button>
+          <button id="btn-start-settings" data-settings class="btn btn-outline">SETTINGS</button>
+        </div>
 
         </div>
       </div>
@@ -581,7 +503,7 @@
           <button id="btn-restart-from-pause" class="btn btn-outline">
             RESTART (R)
           </button>
-          <!-- (only where fullscreen can be turned on and off, like the header's Full) -->
+          <!-- (only where fullscreen can be turned on and off: see canToggleFullscreen()) -->
           <button id="btn-pause-fullscreen" data-fullscreen-toggle class="btn btn-setting">
             FULLSCREEN: <span id="fullscreen-status" data-fullscreen-status class="status dim">OFF</span>
           </button>
@@ -590,6 +512,9 @@
           </button>
           <button id="btn-pause-settings" data-settings class="btn btn-setting">
             MORE SETTINGS
+          </button>
+          <button id="btn-pause-help" data-help class="btn btn-setting">
+            HOW TO PLAY
           </button>
         </div>
         </div>
@@ -751,7 +676,7 @@
             <button id="btn-settings-sound" data-sound-toggle class="btn btn-setting">
               SOUND: <span data-sound-status class="status lit">ON</span>
             </button>
-            <!-- (only where fullscreen can be turned on and off, like the header's Full) -->
+            <!-- (only where fullscreen can be turned on and off) -->
             <button id="btn-settings-fullscreen" data-fullscreen-toggle class="btn btn-setting">
               FULLSCREEN: <span data-fullscreen-status class="status dim">OFF</span>
             </button>
@@ -1347,7 +1272,6 @@
     const MENU_MIN_SCALE = 0.5; // a menu shrinks to fit the playfield down to this size, then scrolls instead
     const UPRIGHT_GAIN = 1.05; // show the playfield upright when that makes its area this much bigger
     const SMALL_GAIN = 1.1; // use the small touch buttons when that makes the playfield's area this much bigger
-    const HEADER_CLEAR = 24; // px between the header's buttons and touch buttons below them, so a tap doesn't hit the wrong one
     const SIDES_LOSS = 0.95; // touch buttons go at the sides unless below makes the playfield's area bigger than this allows
     const HANDS_APART = 24; // px at least between the two hands of touch buttons below the playfield (Hyperspace and Pause), so a tap doesn't hit the wrong one
     // The player's layout choices (pause menu); 'auto' leaves them to resize()
@@ -1476,6 +1400,16 @@
       try {
         const parsed = JSON.parse(localStorage.getItem('asteroids_settings'));
         if (parsed && typeof parsed === 'object') return parsed;
+      } catch (e) {}
+      return {};
+    }
+
+    // Where the page is on the screen in each setup, as last measured (see
+    // gestureStrip()): { setup: page top }
+    function loadPageTops() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('asteroids_page_tops'));
+        if (saved && typeof saved === 'object') return Object.fromEntries(Object.entries(saved).filter(([, top]) => typeof top === 'number'));
       } catch (e) {}
       return {};
     }
@@ -2173,6 +2107,8 @@
         this.state = 'START';
         this.gravityLevel = 0; // 0 = OFF, 1 = ON (set between games: see toggleGravity())
         this.art = new RealisticArt(); // (Nebula's drawing)
+        this.pageTops = loadPageTops(); // where the page is on the screen, for each setup (see gestureStrip())
+        this.measuredNow = new Set(); // (the setups measured by a tap this visit, not just loaded)
         this.planet = {
           x: this.width / 2,
           y: this.height / 2,
@@ -2220,7 +2156,7 @@
           .catch(() => {}).then(() => this.resize());
         window.addEventListener('resize', () => this.resize());
         // The layout can also change without a window resize event (entering fullscreen
-        // on some phones, a window in desktop mode, the header or footer reflowing). The
+        // on some phones, a window in desktop mode, the footer reflowing). The
         // touch buttons' lift is measured, so lay out again whenever the page's or the
         // play area's size changes, or the buttons can end up over the playfield.
         // (When resize() changes one of these sizes itself, by hiding the footer say, the
@@ -2232,7 +2168,18 @@
           });
           relayout.observe(document.documentElement);
           relayout.observe(document.querySelector('main'));
+          // (and when a gesture-bar strip or cutout changes: the probe's padding is the safe area)
+          relayout.observe(document.getElementById('safe-area-probe'), { box: 'border-box' });
         }
+        // Where the page is on the screen, from each tap: its screen position less its page
+        // position (see gestureStrip()). Touches only: the gesture strip matters for the
+        // touch buttons, and a mouse click's screen position needn't be the screen's (on
+        // the phone with a mouse it isn't). Not while initials are being typed either: the
+        // game over screen mustn't move under the keyboard.
+        window.addEventListener('pointerdown', (e) => {
+          const typing = !document.getElementById('initials-entry').classList.contains('hidden');
+          if (e.isTrusted && e.pointerType === 'touch' && !typing && this.tapsPlacePage()) this.pageTopMeasured(e.screenY - e.clientY);
+        }, true);
         this.setupKeyboard();
         this.setupInitials();
         this.setupAutoPause();
@@ -2279,7 +2226,6 @@
         };
         const closeScores = closePanel('screen-scores');
 
-        document.getElementById('btn-scores').addEventListener('click', openScores);
         document.getElementById('btn-view-leaderboard').addEventListener('click', openScores);
         document.getElementById('btn-game-over-scores').addEventListener('click', openScores);
         document.getElementById('btn-close-scores').addEventListener('click', closeScores);
@@ -2289,7 +2235,7 @@
           tab.addEventListener('click', () => { this.scoresTab = Number(tab.dataset.scoresTab); this.renderLeaderboard(); });
         }
 
-        for (const button of [document.getElementById('btn-fullscreen'), ...document.querySelectorAll('[data-fullscreen-toggle]')]) {
+        for (const button of document.querySelectorAll('[data-fullscreen-toggle]')) {
           button.addEventListener('click', () => this.toggleFullscreen());
         }
         document.addEventListener('fullscreenchange', () => {
@@ -2302,12 +2248,10 @@
         this.fullscreenAppQuery.addEventListener('change', () => this.updateFullscreenAvailability());
         this.updateFullscreenAvailability();
 
-        document.getElementById('btn-theme').addEventListener('click', () => this.cycleTheme());
-        document.getElementById('btn-audio').addEventListener('click', () => this.toggleAudio());
         for (const button of document.querySelectorAll('[data-sound-toggle]')) button.addEventListener('click', () => this.toggleAudio());
         for (const button of document.querySelectorAll('[data-gravity-toggle]')) button.addEventListener('click', () => this.toggleGravity());
 
-        document.getElementById('btn-help').addEventListener('click', () => openPanel('screen-help'));
+        for (const button of document.querySelectorAll('[data-help]')) button.addEventListener('click', () => openPanel('screen-help'));
         for (const id of ['btn-close-help', 'btn-help-ok']) document.getElementById(id).addEventListener('click', closePanel('screen-help'));
         // Settings. Gravity can be changed only between games (it has its own scores):
         // during one it's dimmed.
@@ -2354,26 +2298,20 @@
         }
       }
 
-      // Compact the header/footer if they don't fit on one line; if the header still
-      // doesn't fit, let it wrap onto a second row
+      // When the footer doesn't fit on one line (larger display scale or zoom), it drops
+      // its "ASTEROIDS" first (the playfield's title screen says it), then shows its short
+      // line instead of the controls list
       fitChrome() {
-        const header = document.querySelector('header');
-        header.classList.remove('wrap', 'side');
-        // (the footer is measured even while it's hidden, ready for when it's back)
+        // (it's measured even while it's hidden, ready for when it's back)
         const noFooter = document.body.classList.contains('no-footer');
         document.body.classList.remove('no-footer');
         const footer = document.querySelector('footer');
         const overflows = (el) => el.scrollWidth > el.clientWidth + 1;
-        header.classList.remove('compact');
-        if (overflows(header)) header.classList.add('compact');
-        // The footer drops its "ASTEROIDS" first (the logo says it), then shows the short
-        // line instead of the controls list
         footer.classList.remove('compact', 'no-name');
         if (overflows(footer)) footer.classList.add('no-name');
         if (overflows(footer)) footer.classList.replace('no-name', 'compact');
         if (overflows(footer)) footer.classList.add('no-name');
         document.body.classList.toggle('no-footer', noFooter);
-        if (overflows(header)) header.classList.add('wrap');
       }
 
       // Fit an overlay's content (start, pause, game over, help, scores) on the
@@ -2420,29 +2358,31 @@
       }
 
       // Lay the page out for the window: the playfield as big as it can be, with the
-      // header, touch buttons and footer around it. In steps: choose the layout (the
-      // playfield's shape, the buttons' size and place, where the header goes, whether
-      // the footer shows), fit the buttons to it (a second row, pills, more space between
-      // them), size the playfield on the screen's pixels, then place the header and the
-      // buttons around it.
+      // touch buttons and footer around it. In steps: choose the layout (the playfield's
+      // shape, the buttons' size and place, whether the footer shows), fit the buttons to
+      // it (a second row, pills, more space between them), size the playfield on the
+      // screen's pixels, then place the buttons around it.
       resize() {
         // The page is the window's height. CSS's 100dvh says the same, but Chrome doesn't
         // always update it when an app's window is resized (on a Googlebook it stayed 51 px
         // taller than the window, pushing the touch buttons off the bottom).
         document.body.style.height = `${window.innerHeight}px`;
+        // (the part of a gesture-bar strip that's really on the page: see gestureStrip())
+        const strip = this.gestureStrip();
+        document.documentElement.style.setProperty('--strip', `${strip}px`);
         this.useLayoutChoices(); // (the window may have turned between portrait and landscape)
         this.fitChrome();
         const ui = this.layoutElements();
         if (!ui) return;
-        ui.touch.style.transform = ui.header.style.transform = '';
+        ui.touch.style.transform = '';
         ui.touch.classList.remove('two-row', 'small', 'pill');
-        for (const el of [ui.leftHand, ui.rightHand, ui.logo, ui.settingsLeft, ui.settingsRight]) el.style.left = el.style.top = '';
+        for (const el of [ui.leftHand, ui.rightHand]) el.style.left = el.style.top = '';
 
         const chosen = this.chooseLayout();
         const fit = this.fitButtons(chosen);
         if (!fit.ok) return;
         const { pixelsW, pixelsH, dpr } = this.sizeFrame(fit);
-        this.placeChrome();
+        this.placeButtons();
 
         // One canvas pixel per screen pixel, plus a spare pixel on every side that the
         // frame crops off: the browser blends a canvas's outermost pixels with what's
@@ -2469,21 +2409,86 @@
         window.dispatchEvent(new Event('asteroids-layout')); // (the diagnostics panel updates)
       }
 
+      // How much of the bottom of the page is under a gesture-bar strip. Browsers report
+      // the strip as a safe area at the bottom, and it's nearly always on the page. Not
+      // always: Chrome on the unfolded phone with the camera cutout at the bottom keeps
+      // the page above the cutout's band (where the gesture bar is) and still reports the
+      // band. A tap shows where the page is on the screen (pageTopMeasured()), and when
+      // that puts the page's bottom at or above the strip, the strip is left out. Only
+      // then, and only in a normal browser window that fills the screen (tapsPlacePage());
+      // in any other case, or before a tap in this setup, the reported strip is taken as
+      // it is. (All or none: a page that reaches even a little way into the strip keeps
+      // all of it.)
+      gestureStrip() {
+        const reported = parseFloat(getComputedStyle(document.getElementById('safe-area-probe')).paddingBottom) || 0;
+        if (!reported || !this.tapsPlacePage()) return reported;
+        const top = this.pageTops[this.screenKey()];
+        // (a page right at the top of the screen in a browser window doesn't add up:
+        // Chrome's toolbar is above it)
+        if (top == null || top < 1) return reported;
+        return top + innerHeight <= screen.height - reported + 2 ? 0 : reported;
+      }
+
+      // Whether a tap can tell where the page is on the screen: in a normal browser window
+      // (not fullscreen or an installed app) that fills the screen, as on the phone in
+      // Chrome (not split screen or a desktop window, where a tap's screen position may
+      // not be the screen's), with a tap's screen and page positions in the same units:
+      // the window as wide as the page, and the page not zoomed. (Not so when Chrome on
+      // Android is stuck at a larger display scale than the screen reports: the screen
+      // 883 wide, the page 735, its units 1.2 times bigger.)
+      tapsPlacePage() {
+        const browserWindow = matchMedia('(display-mode: browser)').matches && !document.fullscreenElement;
+        const fillsScreen = Math.abs(outerWidth - screen.width) <= 2 && Math.abs(outerHeight - screen.height) <= 2;
+        const sameUnits = Math.abs(outerWidth - innerWidth) <= 2 && (!window.visualViewport || Math.abs(visualViewport.scale - 1) < 0.01);
+        return browserWindow && fillsScreen && sameUnits;
+      }
+
+      // Forget every page top measured or saved, as on a first visit: the reported strip
+      // counts until the next tap (the diagnostics panel's Reset taps)
+      forgetPageTops() {
+        this.pageTops = {};
+        this.measuredNow.clear();
+        try { localStorage.removeItem('asteroids_page_tops'); } catch (e) {}
+        this.resize();
+      }
+
+      // The setup a page top belongs to: what decides where the page is on the screen (the
+      // screen and which way round it is, the browser window, the page's width). Not the
+      // page's height, which gestureStrip() reads afresh each time.
+      screenKey() {
+        const turn = (screen.orientation && screen.orientation.type) || (screen.width >= screen.height ? 'landscape' : 'portrait');
+        return `${turn}, screen ${screen.width}x${screen.height} @${devicePixelRatio}, browser ${outerWidth}x${outerHeight}, page ${innerWidth} wide`;
+      }
+
+      // A tap put the page's top this far down the screen: remember it for this setup
+      // (the last 10 setups, for next time too), and lay the page out again if that
+      // changes the gesture strip
+      pageTopMeasured(top) {
+        const key = this.screenKey(), before = this.gestureStrip();
+        this.measuredNow.add(key);
+        if (this.pageTops[key] === top) return;
+        delete this.pageTops[key];
+        this.pageTops[key] = top;
+        const keys = Object.keys(this.pageTops);
+        for (const old of keys.slice(0, Math.max(0, keys.length - 10))) delete this.pageTops[old];
+        try { localStorage.setItem('asteroids_page_tops', JSON.stringify(this.pageTops)); } catch (e) {}
+        if (this.gestureStrip() !== before) requestAnimationFrame(() => this.resize());
+      }
+
       // The parts of the page that resize() lays out (found once)
       layoutElements() {
         if (this.ui) return this.ui;
         const main = document.querySelector('main'), frame = document.getElementById('game-frame');
         if (!main || !frame) return null;
-        const touch = document.getElementById('touch-controls'), header = document.querySelector('header');
+        const touch = document.getElementById('touch-controls');
         const [leftHand, rightHand] = touch.children;
-        const [settingsLeft, settingsRight] = header.querySelectorAll('.settings-group');
-        this.ui = { main, frame, touch, leftHand, rightHand, header, logo: header.children[0], settingsLeft, settingsRight };
+        this.ui = { main, frame, touch, leftHand, rightHand };
         return this.ui;
       }
 
       // The largest playfield of the given shape that fits in <main>. Its side padding is
       // zero (the page's side padding is the playfield's margin, so it lines up with the
-      // header) unless the touch buttons are at the sides, when it makes room for them.
+      // footer) unless the touch buttons are at the sides, when it makes room for them.
       fitFrame(aspect) {
         const { main } = this.ui;
         const r = main.getBoundingClientRect(), st = getComputedStyle(main);
@@ -2507,62 +2512,47 @@
       }
 
       // Lays the page out with the touch buttons below the playfield, or in a column at
-      // each side of it, optionally with the header split into the side areas above
-      // them. <main>'s side padding makes room for whatever is at the sides.
-      setSides(on, splitHeader = false, small = this.buttonSize === 'small') {
-        const { main, touch, leftHand, rightHand, header, logo, settingsLeft, settingsRight } = this.ui;
+      // each side of it. <main>'s side padding makes room for the columns.
+      setSides(on, small = this.buttonSize === 'small') {
+        const { main, touch, leftHand, rightHand } = this.ui;
         touch.classList.toggle('sides', on);
         touch.classList.toggle('small', small);
         document.body.classList.toggle('sides', on);
-        if (on && splitHeader) header.classList.add('side', 'compact');
-        else this.fitChrome();
-        const beside = !on ? [] : splitHeader ? [leftHand, rightHand, logo, settingsLeft, settingsRight] : [leftHand, rightHand];
-        const room = beside.length ? Math.max(...beside.map((el) => el.offsetWidth)) + 8 : 0;
+        const room = on ? Math.max(leftHand.offsetWidth, rightHand.offsetWidth) + 8 : 0;
         main.style.paddingLeft = main.style.paddingRight = room ? `${room}px` : '';
       }
 
-      // How far below the top of the play area a side column can start, under the
-      // header split into the side areas: the logo, the settings group on that side, and
-      // HEADER_CLEAR below its buttons so a tap doesn't hit the wrong one
-      belowSplitHeader(settings) {
-        return this.ui.logo.offsetHeight + 6 + settings.offsetHeight + HEADER_CLEAR;
+      // The lowest a side column may reach: the bottom of the play area, but above a
+      // gesture-bar strip (the play area goes down into it: see body.sides), so a tap on
+      // a button isn't taken for a swipe, and 8 px from the bottom where there's none
+      buttonsBottom() {
+        return Math.min(this.ui.main.getBoundingClientRect().bottom, innerHeight - Math.max(8, this.gestureStrip()));
       }
 
-      // Whether each side's things fit, one above the other, in the play area's height
-      sidesFit(splitHeader) {
-        const { main, header, leftHand, rightHand, settingsLeft, settingsRight } = this.ui;
-        const height = main.getBoundingClientRect().height;
-        // (with the header on top, the columns keep HEADER_CLEAR below it: <main> itself
-        // starts a little below the header)
-        const belowHeader = Math.max(0, HEADER_CLEAR - (main.offsetTop - header.offsetTop - header.offsetHeight));
-        // (the right settings block sits level with the left one, below the logo)
-        const left = leftHand.offsetHeight + (splitHeader ? this.belowSplitHeader(settingsLeft) : belowHeader);
-        const right = rightHand.offsetHeight + (splitHeader ? this.belowSplitHeader(settingsRight) : belowHeader);
-        return Math.max(left, right) <= height;
+      // Whether the side columns fit in the play area's height (above buttonsBottom())
+      sidesFit() {
+        const { main, leftHand, rightHand } = this.ui;
+        return Math.max(leftHand.offsetHeight, rightHand.offsetHeight) <= this.buttonsBottom() - main.getBoundingClientRect().top;
       }
 
-      // Where a side column's top goes: with its top button (rotate left, Fire) halfway up
-      // the window, kept between the header (or the header's blocks at the top of the
-      // side areas) and the bottom of the play area.
+      // Where a side column's top goes: with its top button (rotate left, Fire) level with
+      // the middle of the playfield (centered in the play area), kept within the play area
+      // and above buttonsBottom()
       columnTop(hand) {
-        const { main, header, leftHand, settingsLeft, settingsRight } = this.ui;
-        const room = main.getBoundingClientRect();
-        const highest = this.splitHeader ? room.top + this.belowSplitHeader(hand === leftHand ? settingsLeft : settingsRight)
-          : header.getBoundingClientRect().bottom + HEADER_CLEAR;
+        const { main, leftHand } = this.ui;
+        const room = main.getBoundingClientRect(), middle = (room.top + room.bottom) / 2;
         const topButton = hand === leftHand ? hand.firstElementChild : hand.lastElementChild; // (the right column is bottom up)
-        return Math.max(highest, Math.min(room.bottom - hand.offsetHeight, innerHeight / 2 - topButton.offsetHeight / 2));
+        return Math.max(room.top, Math.min(this.buttonsBottom() - hand.offsetHeight, middle - topButton.offsetHeight / 2));
       }
 
       // Choose the layout, trying each in turn, and lay the page out with it: the
-      // playfield's shape (this.rotated), the buttons' size and place, the header on top
-      // or split into the side areas, and the footer shown or not. Returns the choice.
+      // playfield's shape (this.rotated), the buttons' size and place, and the footer
+      // shown or not. Returns the choice.
       //
       // A 4:3 playfield has its touch buttons below it on one row (which leaves it the
-      // most height) or at the sides, as on a landscape screen; the header then moves
-      // into the side areas too, when that fits and makes the playfield bigger. The
-      // small buttons are used only when they make the playfield bigger by SMALL_GAIN
-      // than the best layout with the large ones, as on a screen too short for columns
-      // of the large buttons beside the header.
+      // most height) or at the sides, as on a landscape screen. The small buttons are
+      // used only when they make the playfield bigger by SMALL_GAIN than the best layout
+      // with the large ones, as on a screen too short for columns of the large buttons.
       // Every layout is measured with the footer and without: it goes when that makes
       // the playfield bigger (by 1% or more, so not for a rounding difference, nor when
       // the width is what limits the playfield).
@@ -2580,15 +2570,10 @@
           if (hidden && (!kept || area(hidden) >= 1.01 * area(kept))) return { ...hidden, noFooter: true, bare };
           return kept && { ...kept, noFooter: false, bare };
         };
-        const bestSides = (aspect, small) => {
-          let best = null;
-          for (const split of [false, true]) {
-            this.setSides(true, split, small);
-            const f = withFooter(() => { const f = this.fitFrame(aspect); return f.ok && this.sidesFit(split) ? f : null; });
-            if (f && (!best || area(f) > area(best))) best = { ...f, split, small, bare: Math.max(f.bare, best ? best.bare : 0) };
-            else if (f) best.bare = Math.max(best.bare, f.bare);
-          }
-          return best;
+        const atSidesFit = (aspect, small) => {
+          this.setSides(true, small);
+          const f = withFooter(() => { const f = this.fitFrame(aspect); return f.ok && this.sidesFit() ? f : null; });
+          return f && { ...f, small };
         };
         // The best layout for a playfield of the given shape: buttons below it (two rows
         // for an upright one, so the hands sit lower on a tall device) or at the sides.
@@ -2603,8 +2588,8 @@
         const tried = this.layoutsTried = [];
         const bestLayout = (aspect, twoRows) => {
           const forSize = (small) => {
-            this.setSides(false, false, small);
-            const row = (f, where, header) => (tried.push({ shape: twoRows ? '3:4' : '4:3', small, where, header, ...f }), tried[tried.length - 1]);
+            this.setSides(false, small);
+            const row = (f, where) => (tried.push({ shape: twoRows ? '3:4' : '4:3', small, where, ...f }), tried[tried.length - 1]);
             // Below: on one row for a 4:3 playfield, or two when one is too wide for the
             // screen (and always two for an upright one); not at all if even two are
             touch.classList.toggle('two-row', twoRows);
@@ -2612,11 +2597,11 @@
             const belowRows = touch.classList.contains('two-row');
             const below = this.buttonsFitAcross() ? { ...withFooter(() => this.fitFrame(aspect)), small, sides: false, belowRows } : null;
             touch.classList.remove('two-row');
-            if (below) below.row = row(below, 'below', 'top');
-            else row({ w: 0, h: 0 }, 'below', 'no room');
-            const side = bestSides(aspect, small);
-            if (side) side.row = row(side, 'sides', side.split ? 'sides' : 'top');
-            else row({ w: 0, h: 0 }, 'sides', 'no room');
+            if (below) below.row = row(below, 'below');
+            else row({ w: 0, h: 0 }, 'below');
+            const side = atSidesFit(aspect, small);
+            if (side) side.row = row(side, 'sides');
+            else row({ w: 0, h: 0 }, 'sides');
             if (!below && !side) return null;
             const sidesGain = side && below ? area(side) / area(below) : null;
             // (the player's Place choice, if not Auto, decides where, when there's room there)
@@ -2649,9 +2634,8 @@
 
         // Lay the page out with it
         this.atSides = chosen.sides;
-        this.splitHeader = this.atSides && chosen.split;
         this.smallButtons = chosen.small;
-        this.setSides(this.atSides, this.splitHeader, this.smallButtons);
+        this.setSides(this.atSides, this.smallButtons);
         if (!this.atSides && chosen.belowRows) touch.classList.add('two-row');
         this.noFooter = chosen.noFooter;
         setFooter(this.noFooter);
@@ -2685,7 +2669,7 @@
         // The round buttons stretch into pills (easier to hit) wherever there's room for
         // them: below the playfield, sideways, when it stays the same size and the buttons
         // still fit across; at the sides, lengthways, when the columns still fit in the
-        // play area's height (they grow down from halfway up, and up where there's no more
+        // play area's height (they grow down from the playfield's middle, and up where there's no more
         // room below). The longest that fits, up to half again as long as wide.
         touch.style.removeProperty('--pill');
         for (const property of ['--gap-x', '--gap-y', '--row-extra']) touch.style.removeProperty(property);
@@ -2693,13 +2677,13 @@
         const setPills = (shape) => {
           touch.classList.toggle('pill', !!shape);
           if (shape) touch.style.setProperty('--pill', shape);
-          if (atSides) this.setSides(true, this.splitHeader, this.smallButtons); // (the side areas' width follows the buttons)
+          if (atSides) this.setSides(true, this.smallButtons); // (the side areas' width follows the buttons)
         };
         let pills = false;
         for (const shape of [1.5, 1.4, 1.3, 1.2, 1.1]) {
           setPills(shape);
           const pill = this.fitFrame(aspect);
-          const fits = atSides ? this.sidesFit(this.splitHeader) : this.buttonsFitAcross();
+          const fits = atSides ? this.sidesFit() : this.buttonsFitAcross();
           if (sameSize(pill, fit) && fits) { fit = pill; pills = true; break; }
         }
         if (!pills) setPills(null);
@@ -2716,7 +2700,7 @@
           for (let gap = usual + 8; gap > usual; gap -= 2) {
             touch.style.setProperty(`--gap-${axis}`, `${gap}px`);
             const spaced = this.fitFrame(aspect);
-            const fits = atSides ? this.sidesFit(this.splitHeader) && columnTops().every((top, i) => Math.abs(top - tops[i]) < 0.5)
+            const fits = atSides ? this.sidesFit() && columnTops().every((top, i) => Math.abs(top - tops[i]) < 0.5)
               : this.buttonsFitAcross();
             if (sameSize(spaced, fit) && fits) { fit = spaced; this.buttonGap[axis] = gap; break; }
             touch.style.removeProperty(`--gap-${axis}`);
@@ -2752,23 +2736,13 @@
         return { pixelsW, pixelsH, dpr };
       }
 
-      // Place the header and the touch buttons around the playfield, once it has its size
-      placeChrome() {
-        const { main, frame, touch, leftHand, rightHand, header, logo, settingsLeft, settingsRight } = this.ui;
-        const atSides = this.atSides;
-        // The header sits just above the playfield, as it does when there's no room to
-        // spare: when there is, it moves down to it, which also keeps it clear of a camera
-        // cutout at the top of the screen. (Not so far that it pushes the side columns
-        // below it down.)
-        const columnTops = atSides && !this.splitHeader ? [this.columnTop(leftHand), this.columnTop(rightHand)] : [];
-        let down = Math.round(frame.getBoundingClientRect().top - OUTLINE - 4 - header.getBoundingClientRect().bottom);
-        if (columnTops.length) down = Math.min(down, Math.floor(Math.min(...columnTops) - HEADER_CLEAR - header.getBoundingClientRect().bottom));
-        if (down > 0 && !this.splitHeader) header.style.transform = `translateY(${down}px)`;
-
+      // Place the touch buttons around the playfield, once it has its size
+      placeButtons() {
+        const { frame, touch, leftHand, rightHand } = this.ui;
         // Keep the touch buttons just under the playfield: when the playfield is limited
         // by width it doesn't reach the bottom of its area, so lift the buttons up to it
         // (the playfield itself stays where it is; the spare space ends up below them)
-        if (!atSides) {
+        if (!this.atSides) {
           const gap = touch.getBoundingClientRect().top - frame.getBoundingClientRect().bottom - OUTLINE - 8;
           if (gap > 0) touch.style.transform = `translateY(${-gap}px)`;
           // In two rows, the second (Hyperspace, Pause) moves down into that spare space,
@@ -2781,19 +2755,9 @@
           }
           return;
         }
-        // Buttons at the sides: each column next to the playfield, at columnTop(), below
-        // the header's blocks when it's split into the side areas
-        const room = main.getBoundingClientRect(), f = frame.getBoundingClientRect();
+        // Buttons at the sides: each column next to the playfield, at columnTop()
+        const f = frame.getBoundingClientRect();
         const leftEdge = f.left - OUTLINE - 8, rightEdge = f.right + OUTLINE + 8;
-        if (this.splitHeader) {
-          // The logo and first settings group above the left column, against the
-          // playfield; the second group level with the first, above the right column
-          const place = (el, left, top) => { el.style.left = `${Math.round(left)}px`; el.style.top = `${Math.round(top)}px`; };
-          place(logo, leftEdge - logo.offsetWidth, room.top);
-          const row = room.top + logo.offsetHeight + 6;
-          place(settingsLeft, leftEdge - settingsLeft.offsetWidth, row);
-          place(settingsRight, rightEdge, row);
-        }
         for (const hand of [leftHand, rightHand]) {
           hand.style.top = `${Math.round(this.columnTop(hand))}px`;
           hand.style.left = `${Math.round(hand === leftHand ? leftEdge - hand.offsetWidth : rightEdge)}px`;
@@ -2814,7 +2778,6 @@
 
       updateFullscreenAvailability() {
         const available = this.canToggleFullscreen();
-        document.getElementById('btn-fullscreen').classList.toggle('hidden', !available);
         for (const button of document.querySelectorAll('[data-fullscreen-toggle]')) button.classList.toggle('hidden', !available);
         const on = !!document.fullscreenElement;
         for (const status of document.querySelectorAll('[data-fullscreen-status]')) {
@@ -2822,7 +2785,6 @@
           status.className = `status ${on ? 'lit' : 'dim'}`;
         }
         document.getElementById('help-fullscreen-key').classList.toggle('hidden', !available);
-        this.resize(); // showing/hiding Full changes the header's width
       }
 
       toggleFullscreen() {
@@ -2938,7 +2900,7 @@
         if (waveNum > 1) {
           // Touch screens without a mouse probably have no keyboard either
           const touchOnly = window.matchMedia && matchMedia('(any-hover: none)').matches;
-          this.paletteHint = `${name.toUpperCase()} PALETTE - ${touchOnly ? 'TAP THE PALETTE BUTTON' : 'PRESS C'} TO CHANGE`;
+          this.paletteHint = `${name.toUpperCase()} PALETTE - ${touchOnly ? 'CHANGE IT IN SETTINGS' : 'PRESS C TO CHANGE'}`;
         }
       }
 
@@ -2947,24 +2909,8 @@
         const theme = THEMES[currentThemeIdx];
         document.documentElement.style.setProperty('--primary-color', theme.primary);
         document.documentElement.style.setProperty('--glow-color', theme.glow);
-        const shipIcon = document.querySelector('#theme-indicator path');
-        shipIcon.setAttribute('d', `M${SHIP_OUTLINE.map(([x, y]) => `${x} ${y}`).join(' L')} Z`);
-        shipIcon.setAttribute('stroke', theme.ship);
-        const art = document.getElementById('theme-ship-art');
-        document.getElementById('theme-indicator').classList.toggle('hidden', !!theme.realistic);
-        art.classList.toggle('hidden', !theme.realistic);
-        if (theme.realistic) {
-          const dpr = window.devicePixelRatio || 1;
-          art.width = Math.round(20 * dpr); art.height = Math.round(15 * dpr);
-          const c = art.getContext('2d');
-          c.setTransform(dpr, 0, 0, dpr, 0, 0);
-          c.clearRect(0, 0, 20, 15);
-          this.art.drawStarfighterIcon(c, 10, 7.5, 0, 19);
-        }
-        document.getElementById('theme-name').textContent = theme.name;
         for (const name of document.querySelectorAll('[data-theme-name]')) name.textContent = theme.name.toUpperCase();
-        this.resize(); // the header may need compacting for a longer name
-        document.getElementById('brand-logo').style.color = theme.primary;
+        this.requestRender();
       }
 
       toggleAudio() {
@@ -2976,16 +2922,11 @@
 
       setAudioMuted(isMuted) {
         this.sound.setMuted(isMuted);
-        // The header's button and the pause menu's
-        document.getElementById('audio-icon').textContent = isMuted ? '🔇' : '🔊';
-        const status = document.getElementById('audio-status');
-        status.textContent = isMuted ? 'MUTED' : 'SFX';
-        status.className = `btn-label wide-only ${isMuted ? 'warn' : 'lit'}`;
+        // (in the pause menu and Settings)
         for (const menuStatus of document.querySelectorAll('[data-sound-status]')) {
           menuStatus.textContent = isMuted ? 'OFF' : 'ON';
           menuStatus.className = `status ${isMuted ? 'warn' : 'lit'}`;
         }
-        this.resize(); // the header may need compacting for a longer label
         // Restart looping sounds that were skipped while muted
         if (!isMuted && this.state === 'PLAYING') {
           if (this.ufo) this.sound.startUfoSiren(this.ufo.isSmall);
@@ -3096,6 +3037,13 @@
 
       setupKeyboard() {
         window.addEventListener('keydown', (e) => {
+          // Ctrl+Shift+D: the diagnostics panel. (A key isn't a tap, so it shows the layout as
+          // it was before one: see gestureStrip().)
+          if (e.ctrlKey && e.shiftKey && e.code === 'KeyD') {
+            e.preventDefault();
+            if (!e.repeat && window.__toggleDiagnostics) window.__toggleDiagnostics();
+            return;
+          }
           // Leave browser and system shortcuts (Ctrl+F, Cmd+R, Alt+Tab...) to the browser
           if (e.ctrlKey || e.metaKey || e.altKey) return;
           // Typing initials: the keys are letters, not game keys (see setupInitials)
@@ -3168,7 +3116,7 @@
         // Mouse (mouse only, so touch taps do nothing): the left button fires one shot per
         // press and the right button thrusts while held. While playing this works anywhere
         // on the page, not just over the playfield, since the pointer is hidden there and
-        // easily drifts off it; a press on an actual button (header, touch buttons) is left
+        // easily drifts off it; a press on an actual button (a menu's, the touch buttons) is left
         // to that button. A press or release of one button while the other is held arrives
         // as a pointermove with e.button set, so those are handled too.
         const playing = () => this.state === 'PLAYING' && !this.replay;
@@ -4668,19 +4616,27 @@
       }
     }
 
-    // Diagnostics: triple-tap (or triple-click) the ASTEROIDS logo to show screen
-    // measurements, for checking layout on a real device
+    // Diagnostics: triple-tap (or triple-click) a menu's title (ASTEROIDS, GAME PAUSED,
+    // GAME OVER), or press Ctrl+Shift+D, to show screen measurements, for checking layout
+    // on a real device
     (() => {
       let taps = [];
-      const logo = document.getElementById('brand-logo');
-      logo.addEventListener('pointerdown', () => {
+      // (where the page's top is on the screen, from the last touch and the last mouse
+      // click: their screen and page positions, to compare)
+      let lastTaps = {};
+      document.addEventListener('pointerdown', (e) => {
+        if (e.isTrusted) lastTaps[e.pointerType] = { y: e.screenY - e.clientY, x: e.screenX - e.clientX };
+        if (!(e.target instanceof Element) || !e.target.closest('.menu-title, #screen-pause h2')) return;
         const now = performance.now();
         taps = taps.filter((t) => now - t < 600).concat(now);
         if (taps.length < 3) return;
         taps = [];
+        toggleDiagnostics();
+      });
+      window.__toggleDiagnostics = toggleDiagnostics; // (for Ctrl+Shift+D: see setupKeyboard())
+      function toggleDiagnostics() {
         let panel = document.getElementById('diagnostics');
         if (panel) { panel.remove(); return; }
-        const header = document.querySelector('header');
         // What CSS heights such as 100dvh come out as, which can differ from the window's
         const cssHeight = (h) => {
           const d = document.createElement('div');
@@ -4695,12 +4651,13 @@
         const layoutTable = (g) => {
           const rows = (g && g.layoutsTried) || [];
           const largest = Math.max(...rows.map((r) => r.w * r.h));
-          const table = [['shape', 'size', 'where', 'header', 'playfield', 'vs best', 'footer', ''],
-            ...rows.map((r) => [r.shape, r.small ? 'small' : 'large', r.where, r.header, r.w ? `${Math.round(r.w - 2 * OUTLINE)}x${Math.round(r.h - 2 * OUTLINE)}` : '',
+          const table = [['shape', 'size', 'where', 'playfield', 'vs best', 'footer', ''],
+            ...rows.map((r) => [r.shape, r.small ? 'small' : 'large', r.where, r.w ? `${Math.round(r.w - 2 * OUTLINE)}x${Math.round(r.h - 2 * OUTLINE)}` : '',
               r.w ? pct(r.w * r.h / largest - 1) : '', r.w ? (r.noFooter ? 'hidden' : 'shown') : '', r.chosen ? '✓' : ''])];
           const widths = table[0].map((_, i) => Math.max(...table.map((row) => row[i].length)));
           return table.map((row) => row.map((c, i) => c.padEnd(widths[i])).join('  ').trimEnd());
         };
+        // The measurements, in sections: each line a label and what it shows
         const lines = () => {
           const p = getComputedStyle(document.getElementById('safe-area-probe'));
           const g = window.__asteroidsGameInstance, t = document.getElementById('touch-controls');
@@ -4708,32 +4665,58 @@
           const modes = ['fullscreen', 'standalone', 'minimal-ui', 'browser'].filter((m) => matchMedia(`(display-mode: ${m})`).matches);
           const buttons = (t.classList.contains('sides') ? 'at the sides' : t.classList.contains('two-row') ? 'below, two rows' : 'below, one row')
             + (t.classList.contains('small') ? ', small' : ', large');
+          const px = (v) => `${Math.round(parseFloat(v) * 10) / 10}`;
+          const row = (label, text) => `  ${label.padEnd(15)}${text}`;
+          const kept = g && g.pageTops[g.screenKey()];
           return [
-            `display-mode: ${modes.join(', ') || '?'}, fullscreen element: ${document.fullscreenElement ? 'yes' : 'no'}`,
-            `window ${innerWidth}x${innerHeight}, screen ${screen.width}x${screen.height}, dpr ${devicePixelRatio}`,
-            `page ${document.documentElement.scrollWidth}x${document.documentElement.scrollHeight}, zoom ${window.visualViewport ? visualViewport.scale.toFixed(2) : '?'}`,
-            `100dvh ${cssHeight('100dvh')}, 100vh ${cssHeight('100vh')}`,
-            `safe-area top ${p.paddingTop} right ${p.paddingRight} bottom ${p.paddingBottom} left ${p.paddingLeft}`,
-            `header ${Math.round(header.getBoundingClientRect().width)} wide, needs ${header.scrollWidth}`,
-            `side padding left ${getComputedStyle(document.body).paddingLeft} right ${getComputedStyle(document.body).paddingRight}`,
-            `root font ${getComputedStyle(document.documentElement).fontSize}`,
+            'SCREEN AND WINDOW',
+            row('screen', `${screen.width}x${screen.height} CSS px, ${devicePixelRatio} screen px each (available ${screen.availWidth}x${screen.availHeight})`),
+            row('mode', `${modes.join(', ') || '?'}${document.fullscreenElement ? ', fullscreen' : ''}`),
+            row('browser window', `${outerWidth}x${outerHeight} at ${screenX},${screenY}`),
+            row('page', `${innerWidth}x${innerHeight} (scrolls to ${document.documentElement.scrollWidth}x${document.documentElement.scrollHeight}), zoom ${window.visualViewport ? visualViewport.scale.toFixed(2) : '?'}`),
+            row('CSS heights', `100dvh ${cssHeight('100dvh')}, 100vh ${cssHeight('100vh')}`),
             '',
-            `playfield ${Math.round(f.width)}x${Math.round(f.height)} ${g && g.rotated ? '3:4' : '4:3'}, buttons ${buttons}`
-              + `${g && g.splitHeader ? ', header beside' : ''}${g && g.noFooter ? ', no footer' : ''}`,
-            `pause menu (${g ? g.layoutOrientation() : '?'} choices): shape ${g ? g.viewShape : '?'}, buttons ${g ? g.buttonSize : '?'}, place ${g ? g.buttonPlace : '?'}`,
+            'WHERE THE PAGE IS ON THE SCREEN',
+            ...[['touch', 'last touch'], ['mouse', 'last click']].map(([type, label]) => { const t = lastTaps[type];
+              return row(label, t ? `page top ${Math.round(t.y)}, bottom ${Math.round(t.y + innerHeight)} of ${screen.height} (left ${Math.round(t.x)})` : 'none yet'); }),
+            row('this setup', g ? g.screenKey() : '?'),
+            row('remembered', kept != null ? `page top ${Math.round(kept)}, ${g.measuredNow.has(g.screenKey()) ? 'measured now' : 'saved earlier, not checked yet'}`
+              + ` (${Object.keys(g.pageTops).length} setups saved)` : 'not measured'),
+            // (whether a tap now would be measured and could change the layout: each
+            // reason it wouldn't, as gestureStrip(), tapsPlacePage() and the tap listener
+            // decide)
+            row('tap measuring', (() => {
+              const off = [
+                !(parseFloat(p.paddingBottom) > 0) && 'no gesture strip reported',
+                (!matchMedia('(display-mode: browser)').matches || document.fullscreenElement) && 'not a browser window (fullscreen or the app)',
+                (Math.abs(outerWidth - screen.width) > 2 || Math.abs(outerHeight - screen.height) > 2) && `browser window ${outerWidth}x${outerHeight} smaller than the screen`,
+                Math.abs(outerWidth - innerWidth) > 2 && `screen and page units differ (browser window ${outerWidth} wide, page ${innerWidth})`,
+                window.visualViewport && Math.abs(visualViewport.scale - 1) >= 0.01 && 'page zoomed',
+                !document.getElementById('initials-entry').classList.contains('hidden') && 'initials being typed'
+              ].filter(Boolean);
+              return off.length ? `off: ${off.join('; ')}` : 'on';
+            })()),
+            row('safe areas', `top ${px(p.paddingTop)}, right ${px(p.paddingRight)}, bottom ${px(p.paddingBottom)}, left ${px(p.paddingLeft)}`),
+            row('gesture strip', `${px(p.paddingBottom)} reported, ${g ? g.gestureStrip() : '?'} on the page`),
             '',
-            ...layoutTable(g),
+            'LAYOUT',
+            row('playfield', `${Math.round(f.width)}x${Math.round(f.height)}, ${g && g.rotated ? 'tall (3:4)' : 'wide (4:3)'}`),
+            row('buttons', `${buttons}; footer ${g && g.noFooter ? 'hidden' : 'shown'}`),
+            row('margins', `sides ${getComputedStyle(document.body).paddingLeft} / ${getComputedStyle(document.body).paddingRight}, root font ${getComputedStyle(document.documentElement).fontSize}`),
+            row('your choices', `${g ? g.layoutOrientation() : '?'} screen: shape ${g ? g.viewShape : '?'}, buttons ${g ? g.buttonSize : '?'}, place ${g ? g.buttonPlace : '?'}`),
+            row('rules', `tall if ${pct(UPRIGHT_GAIN - 1)} vs wide; small if ${pct(SMALL_GAIN - 1)} vs large;`),
+            row('', `sides unless below is over ${pct(1 / SIDES_LOSS - 1)}; no footer if that's +1%`),
             '',
-            `picks 3:4 if ${pct(UPRIGHT_GAIN - 1)} vs 4:3, small if ${pct(SMALL_GAIN - 1)} vs large,`,
-            `sides unless below is over ${pct(1 / SIDES_LOSS - 1)}, no footer if that's +1%`,
-            ''
+            'Layouts tried (the one used ticked):',
+            ...layoutTable(g).map((l) => `  ${l}`),
+            '',
+            'PERFORMANCE'
           ];
         };
         panel = document.createElement('pre');
         panel.id = 'diagnostics';
         const info = document.createElement('div');
         info.textContent = lines().join('\n');
-        panel.appendChild(info);
         // Measured again whenever the page is laid out again (a resize, fullscreen, a
         // pause menu choice)
         const relaid = () => {
@@ -4746,9 +4729,10 @@
           'text-shadow:0 0 2px #000,0 0 4px #000';
         panel.addEventListener('pointerdown', (e) => e.stopPropagation());
 
-        // A button to close the panel (taps on the panel don't reach the logo)
+        // Buttons, at the top: close the panel (taps on the panel don't reach the titles),
+        // fullscreen, and the layout choices
         const buttons = document.createElement('div');
-        buttons.style.cssText = 'display:flex;gap:8px;margin:8px 0';
+        buttons.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px';
         const close = document.createElement('button');
         close.textContent = 'Close';
         close.style.cssText = 'padding:6px 10px;border:1px solid #888;background:#333;color:#fff;font:12px monospace';
@@ -4770,33 +4754,52 @@
           show();
           buttons.appendChild(b);
         };
+        const fullscreen = document.createElement('button');
+        fullscreen.style.cssText = close.style.cssText;
+        const showFullscreen = () => {
+          if (!panel.isConnected) { window.removeEventListener('asteroids-layout', showFullscreen); return; }
+          const g = window.__asteroidsGameInstance;
+          fullscreen.textContent = `Fullscreen: ${document.fullscreenElement ? 'on' : 'off'}`;
+          fullscreen.hidden = !(g && g.canToggleFullscreen());
+        };
+        fullscreen.addEventListener('click', () => { const g = window.__asteroidsGameInstance; if (g) g.toggleFullscreen(); });
+        buttons.appendChild(fullscreen);
+        // Forget the taps' measurements of where the page is (and the last tap shown)
+        const resetTaps = document.createElement('button');
+        resetTaps.style.cssText = close.style.cssText;
+        resetTaps.textContent = 'Reset taps';
+        resetTaps.addEventListener('click', () => { lastTaps = {}; const g = window.__asteroidsGameInstance; if (g) g.forgetPageTops(); });
+        buttons.appendChild(resetTaps);
         choice('viewShape', 'Shape');
         choice('buttonSize', 'Buttons');
         choice('buttonPlace', 'Place');
+        panel.appendChild(buttons);
+        panel.appendChild(info);
 
         // Live frame rates, updated every second while the panel is open: how often the
         // screen refreshes (frames the browser offers), and how often the game draws
         const fpsLine = document.createElement('div');
-        fpsLine.textContent = 'screen refresh: measuring…';
+        fpsLine.textContent = '  screen refresh: measuring…';
         panel.appendChild(fpsLine);
         // Audio: whether it's running or asleep, and how far its clock moved in the last
         // second compared with real time (well under 100% means the audio is stalling,
         // so sounds would come out late)
         const audioLine = document.createElement('div');
         panel.appendChild(audioLine);
-        panel.appendChild(buttons);
         document.body.appendChild(panel);
+        showFullscreen();
+        window.addEventListener('asteroids-layout', showFullscreen);
         const game = window.__asteroidsGameInstance;
         const audio = () => game && game.sound.ctx;
         const showAudio = (clockPct) => {
           const ctx = audio();
-          if (!ctx) { audioLine.textContent = 'audio: not started yet'; return; }
+          if (!ctx) { audioLine.textContent = '  audio: not started yet'; return; }
           // Output latency is meant to be the whole trip to the speaker; buffer latency is
           // only the audio engine's own buffer. Some browsers don't report output latency.
           const ms = (s) => `${Math.round(s * 1000)} ms`;
           const latency = `, latency: output ${ctx.outputLatency ? ms(ctx.outputLatency) : 'not reported'}` +
             `, buffer ${ctx.baseLatency ? ms(ctx.baseLatency) : 'not reported'}`;
-          audioLine.textContent = `audio: ${ctx.state}` + (game.sound.muted ? ' (muted)' : '') +
+          audioLine.textContent = `  audio: ${ctx.state}` + (game.sound.muted ? ' (muted)' : '') +
             (clockPct === undefined || ctx.state !== 'running' ? '' : `, clock ${clockPct}% of real time`) + latency;
         };
         showAudio();
@@ -4807,7 +4810,7 @@
           refreshes++;
           if (t - start >= 1000) {
             const secs = (t - start) / 1000, draws = (game ? game.renderCount || 0 : 0) - drawsAtStart;
-            fpsLine.textContent = `screen refresh: ${Math.round(refreshes / secs)} Hz, game drawing: ${Math.round(draws / secs)} fps`;
+            fpsLine.textContent = `  screen refresh ${Math.round(refreshes / secs)} Hz, game drawing ${Math.round(draws / secs)} fps`;
             const ctx = audio();
             showAudio(ctx && audioAtStart !== null ? Math.round((ctx.currentTime - audioAtStart) / secs * 100) : undefined);
             refreshes = 0; start = t; drawsAtStart = game ? game.renderCount || 0 : 0;
@@ -4816,7 +4819,7 @@
           requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
-      });
+      }
     })();
 
     function initGame() {

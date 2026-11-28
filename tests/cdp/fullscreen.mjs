@@ -4,7 +4,7 @@
 export default async function ({ send, ev, base, sleep }) {
   const out = [];
   const ok = (n, c, x = '') => out.push(`${c ? 'PASS' : 'FAIL'} ${n}${x ? ' — ' + x : ''}`);
-  const hidden = `({ btn: document.getElementById('btn-fullscreen').classList.contains('hidden'),
+  const hidden = `({ btn: document.getElementById('btn-settings-fullscreen').classList.contains('hidden'),
                      help: document.getElementById('help-fullscreen-key').classList.contains('hidden'),
                      pause: document.getElementById('btn-pause-fullscreen').classList.contains('hidden') })`;
 
@@ -39,7 +39,7 @@ export default async function ({ send, ev, base, sleep }) {
   h = await ev(hidden);
   ok('standalone window: button shown again', !h.btn && !h.help && !h.pause, JSON.stringify(h));
 
-  await ev(`document.getElementById('btn-fullscreen').click()`, { userGesture: true });
+  await ev(`document.getElementById('btn-settings-fullscreen').click()`, { userGesture: true });
   await sleep(800);
   const fs = await ev('!!document.fullscreenElement');
   h = await ev(hidden);

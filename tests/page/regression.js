@@ -20,7 +20,7 @@ window.addEventListener('load', () => setTimeout(() => {
 
     // Opening the Hall of Fame pauses the game, and pause doesn't resume it behind it
     g.startGame(); g.ship.invulnerable = 1e9;
-    document.getElementById('btn-scores').click();
+    document.getElementById('btn-view-leaderboard').click();
     ok('Hall of Fame pauses the game', g.state === 'PAUSED');
     key('keydown', 'KeyP', 'p'); key('keyup', 'KeyP', 'p');
     document.getElementById('btn-touch-pause').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
@@ -75,10 +75,10 @@ window.addEventListener('load', () => setTimeout(() => {
     // The Hall of Fame and Help each close the other when opened
     const shown = (id) => !document.getElementById(id).classList.contains('hidden');
     g.state = 'START';
-    document.getElementById('btn-scores').click();
-    document.getElementById('btn-help').click();
+    document.getElementById('btn-view-leaderboard').click();
+    document.getElementById('btn-start-help').click();
     ok('Help opened over the Hall of Fame closes it', shown('screen-help') && !shown('screen-scores'));
-    document.getElementById('btn-scores').click();
+    document.getElementById('btn-view-leaderboard').click();
     ok('Hall of Fame opened over Help closes it', shown('screen-scores') && !shown('screen-help'));
     document.getElementById('btn-scores-ok').click();
 
@@ -170,6 +170,12 @@ window.addEventListener('load', () => setTimeout(() => {
     key('keydown', 'KeyG', 'g', true); key('keydown', 'KeyG', 'g', true);
     ok('holding G changes gravity once', gravityPressed !== gravityBefore && g.gravityLevel === gravityPressed);
     g.setGravityLevel(gravityBefore, false); g.persistSettings();
+    // Ctrl+Shift+D opens and closes the diagnostics panel
+    const ctrlShiftD = () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', key: 'D', ctrlKey: true, shiftKey: true, cancelable: true }));
+    ctrlShiftD();
+    const diagOpened = !!document.getElementById('diagnostics');
+    ctrlShiftD();
+    ok('Ctrl+Shift+D opens the diagnostics panel, and closes it', diagOpened && !document.getElementById('diagnostics'));
     // ...but not during a game, playing or paused: its scores go on the list for the
     // gravity it started with
     for (const state of ['PLAYING', 'PAUSED']) {

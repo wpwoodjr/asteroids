@@ -22,12 +22,11 @@ window.addEventListener('load', () => setTimeout(() => {
     }
     ok('Classic is all white', ['rock', 'ship', 'saucer'].every((k) => THEMES[0][k] === '#ffffff'));
 
-    // Cycling updates the theme button's name and its ship, drawn in the ship color
+    // Settings' Palette button shows the palette's name
     g.paletteChosen = true; // a picked palette stays put when a game starts
     g.setTheme(1);
-    const shipIcon = document.querySelector('#theme-indicator path').getAttribute('stroke');
-    ok('theme button shows the palette name and its ship color',
-       document.getElementById('theme-name').textContent === 'Neon' && shipIcon === THEMES[1].ship, shipIcon);
+    const label = document.querySelector('#btn-settings-palette [data-theme-name]').textContent;
+    ok("Settings' Palette button shows the palette's name", label === 'NEON', label);
 
     // Drawing: record the stroke/fill color used for each kind of object
     g.startGame(); g.ufoSpawnTimer = 1e9;
@@ -88,12 +87,12 @@ window.addEventListener('load', () => setTimeout(() => {
 
     // Until the player picks a palette, it changes with the waves: Classic, then Neon at
     // wave 2 and Nebula from wave 3, with a hint under the banner at each switch
-    const name = () => document.getElementById('theme-name').textContent;
+    const name = () => THEMES[currentThemeIdx].name;
     g.paletteChosen = false; g.paletteReached = 0; g.setTheme(2);
     g.startGame(); g.ufoSpawnTimer = 1e9;
     ok('auto: the first game starts in Classic, with no hint', name() === 'Classic' && g.paletteHint === '', name());
     g.createWave(2);
-    ok('auto: Neon at wave 2, with a hint', name() === 'Neon' && /^NEON PALETTE - (PRESS C|TAP THE PALETTE BUTTON) TO CHANGE$/.test(g.paletteHint), g.paletteHint);
+    ok('auto: Neon at wave 2, with a hint', name() === 'Neon' && /^NEON PALETTE - (PRESS C TO CHANGE|CHANGE IT IN SETTINGS)$/.test(g.paletteHint), g.paletteHint);
     g.render();
     g.createWave(3);
     ok('auto: Nebula at wave 3, with a hint', name() === 'Nebula' && g.paletteHint.startsWith('NEBULA PALETTE'), g.paletteHint);

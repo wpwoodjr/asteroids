@@ -200,8 +200,9 @@ export default async function ({ send, ev, base, sleep }) {
       pill: document.getElementById('touch-controls').classList.contains('pill'), shape: +(r('btn-touch-left').height / r('btn-touch-left').width).toFixed(2),
       aboveHalf: ['btn-touch-left', 'btn-touch-fire'].map((id) => { const f = r('game-frame'); return Math.round(f.top + f.height / 2 - (r(id).top + r(id).height / 2)); }) }; })()`);
   ok('side columns on screen, in the play area (442x296)', ht.sides && ht.onScreen, JSON.stringify(ht));
-  // ...and there, with no room below halfway for pills, they grow upwards instead
-  ok('side pills grow upwards where there is no room below (442x296)', ht.pill && ht.shape > 1.2 && ht.aboveHalf.every((d) => d > 0), JSON.stringify(ht));
+  // ...and there, with no room below halfway for pills, they grow upwards instead (to
+  // 1.2, the right column being below the quick settings buttons)
+  ok('side pills grow upwards where there is no room below (442x296)', ht.pill && ht.shape >= 1.2 && ht.aboveHalf.every((d) => d > 0), JSON.stringify(ht));
 
   // With height to spare (883x560: large buttons at the sides), the side buttons stretch
   // into upright pills, which take no width from the playfield
@@ -511,7 +512,8 @@ export default async function ({ send, ev, base, sleep }) {
   // the unfolded screen with the camera cutout at the bottom: the page ends at 795 of
   // 852 px and a 56 px strip is reported) is left out once a tap has shown where the
   // page is on the screen; turned round, the page reaches the bottom and the 32 px strip
-  // is kept. (Headless Chromium gives taps no screen offset, so a tap is stood in for by
+  // is kept. The touch buttons go down to the bottom of the page where the strip's below
+  // it, and stay above the strip where it's on the page. (Headless Chromium gives taps no screen offset, so a tap is stood in for by
   // pageTopMeasured() with the phone's 162 px, and Chrome's window is made to fill the
   // screen, as on the phone.)
   const asOnPhone = `(() => { const keep = {};
@@ -536,7 +538,7 @@ export default async function ({ send, ev, base, sleep }) {
     await phone(h, inset);
     const gs = await stripAfterTap(162);
     ok(`gesture strip ${inset} px reported, page ${h} px tall from 162 px down: ${want ? 'kept' : 'left out'}`,
-      gs.used && gs.before === inset && gs.strip === want && gs.clear >= Math.max(want, 8) - 1 && (want || gs.clear < inset - 8), JSON.stringify(gs));
+      gs.used && gs.before === inset && gs.strip === want && (want ? gs.clear >= want - 1 : gs.clear < 1), JSON.stringify(gs));
     await ev(done);
   }
   // All or none: a page reaching a little way into the strip keeps all of it
@@ -611,6 +613,45 @@ export default async function ({ send, ev, base, sleep }) {
   await sleep(2500);
   const hd = await ev(`({ frameTop: document.getElementById('game-frame').getBoundingClientRect().top - 2 })`);
   ok('camera cutout: the playfield is below it', hd.frameTop >= 75, JSON.stringify(hd));
+  await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
+
+  // The quick settings buttons (fullscreen, sound, palette) go next to the game: their
+  // column beside it, 8 px from the playfield's outline or QUICK_CLEAR (24 px) from the
+  // side column of touch buttons, or above that column; their row above the playfield,
+  // 8 px from its outline; or over the playfield's corner where there's no room. The
+  // right side column stays 24 px below them where it's under them, and the WAVE count
+  // moves out of their way.
+  const quickAt = () => ev(`(() => {
+    const r = (e) => e.getBoundingClientRect(), qe = document.getElementById('quick-settings'), q = r(qe), f = r(document.getElementById('game-frame'));
+    const t = document.getElementById('touch-controls'), sides = t.classList.contains('sides'), rh = sides ? r(t.lastElementChild) : null;
+    const frame = { left: f.left - 2, top: f.top - 2, right: f.right + 2, bottom: f.bottom + 2 };
+    const g = window.__asteroidsGameInstance;
+    return { sides, row: qe.classList.contains('row'), q: { left: q.left, top: q.top, right: q.right, bottom: q.bottom }, frame,
+      column: rh && { left: rh.left, top: rh.top, right: rh.right }, onScreen: q.top >= 0 && q.right <= innerWidth,
+      overFrame: q.left < frame.right && q.bottom > frame.top && q.top < frame.bottom && q.right > frame.left,
+      waveLeft: g.hudRightInset || 0, waveDown: g.hudTopInset || 0 }; })()`);
+  const near = (a, b) => Math.abs(a - b) < 1.5;
+  const quickCases = [
+    ['unfolded screen in Chrome (883x689, 32 px strip): a column beside the playfield', 883, 689, 2.4375, 32,
+      (k) => !k.sides && !k.row && near(k.q.left, k.frame.right + 8) && near(k.q.top, k.frame.top) && !k.overFrame && !k.waveLeft],
+    ['outer screen in fullscreen (443x960): a row above the playfield', 443, 960, 2.4375, 0,
+      (k) => !k.sides && k.row && near(k.q.bottom, k.frame.top - 8) && near(k.q.right, k.frame.right) && !k.overFrame && !k.waveDown],
+    ['outer screen in Chrome (443x746): a row over the playfield\'s corner, WAVE below it', 443, 746, 2.4375, 0,
+      (k) => !k.sides && k.row && k.overFrame && k.waveDown > 0 && !k.waveLeft],
+    ['short window with room beside the buttons (886x278): a column 24 px right of them', 886, 278, 2.4375, 0,
+      (k) => k.sides && !k.row && near(k.q.left, k.column.right + 24) && near(k.q.top, k.frame.top)],
+    ['laptop (1280x800): a column above the right side column, lined up with it, the column 24 px below', 1280, 800, 1, 0,
+      (k) => k.sides && !k.row && near(k.q.left, k.column.left) && k.column.top >= k.q.bottom + 24 - 0.5 && !k.overFrame],
+    ['short window (790x411): a row, the right side column 24 px below it', 790, 411, 2.625, 0,
+      (k) => k.sides && k.row && k.column.top >= k.q.bottom + 24 - 0.5 && near(k.q.right, k.column.right)],
+  ];
+  for (const [name, w, h, dpr, strip, want] of quickCases) {
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: true });
+    await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: strip } });
+    await sleep(600);
+    const k = await quickAt();
+    ok(`quick settings: ${name}`, k.onScreen && want(k), JSON.stringify(k));
+  }
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
   return out;
 }

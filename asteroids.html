@@ -95,6 +95,28 @@
       50% { transform: none; animation-timing-function: cubic-bezier(0, 0, 0.2, 1); }
     }
 
+    /* Quick settings: a column of buttons at the top right of the page (a row, .row,
+       where that leaves room for the side column of touch buttons below), over the
+       playfield where it reaches there (see resize(): the WAVE count moves left of them,
+       and the side column of touch buttons below them keeps clear), dim until used */
+    #quick-settings {
+      position: fixed; z-index: 50; display: flex; flex-direction: column; gap: 0.5rem;
+      top: max(0.5rem, env(safe-area-inset-top)); right: max(round(1.8vw, 1px), env(safe-area-inset-right));
+    }
+    #quick-settings.row { flex-direction: row-reverse; } /* (palette, sound, fullscreen, left to right) */
+    .quick-btn {
+      width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;
+      border: 1px solid var(--gray-700); border-radius: 0.5rem; background-color: rgba(23, 23, 23, 0.6);
+      color: var(--gray-300); opacity: 0.6; transition: opacity 0.15s var(--ease), border-color 0.15s var(--ease);
+    }
+    .quick-btn:hover, .quick-btn:active { opacity: 1; border-color: var(--gray-400); }
+    .quick-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    #theme-indicator { width: 28px; height: 20px; }
+    #theme-ship-art { width: 28px; height: 21px; }
+    #btn-fullscreen .fs-exit, #btn-audio .sound-off { display: none; }
+    #btn-fullscreen.on .fs-enter, #btn-audio.muted .sound-on { display: none; }
+    #btn-fullscreen.on .fs-exit, #btn-audio.muted .sound-off { display: inline; }
+
     /* A word that shows a setting's state: on, off (dim), a warning (muted), gravity on */
     .status { font-weight: 700; }
     .lit { color: #ffffff; }
@@ -407,10 +429,42 @@
        looked at, never tapped. The side columns stay above the strip (see
        buttonsBottom()). */
     body.sides, body.sides.no-footer { padding-bottom: 0.25rem; }
+    /* A gesture-bar strip reported but not on the page (it's in a band below the page,
+       by a camera cutout, that Android doesn't let the page draw into: see
+       gestureStrip()): the page's bottom edge is already clear of it, so the touch
+       buttons go right down to it */
+    body.strip-off-page.no-footer:not(.sides) { padding-bottom: 0; }
+    body.strip-off-page.no-footer:not(.sides) #touch-controls { margin-bottom: 0; }
   </style>
 </head>
 <body>
   <div id="safe-area-probe"></div>
+
+  <!-- Quick settings, at the top right of the page (over the playfield where it reaches
+       there): fullscreen, sound and the color palette, also in Settings. A column, or a
+       row (palette, sound, fullscreen) where the column would crowd the touch buttons. -->
+  <div id="quick-settings">
+    <button id="btn-fullscreen" class="quick-btn" aria-label="Fullscreen (F)">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="fs-enter" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>
+        <path class="fs-exit" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>
+      </svg>
+    </button>
+    <button id="btn-audio" class="quick-btn" aria-label="Sound (M)">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9.5h4l5-4.5v14l-5-4.5H4z"/>
+        <path class="sound-on" d="M16.5 9.5a3.5 3.5 0 0 1 0 5M19 7a7 7 0 0 1 0 10"/>
+        <path class="sound-off" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/>
+      </svg>
+    </button>
+    <button id="btn-theme" class="quick-btn" aria-label="Color palette (C)">
+      <!-- The ship, in the palette's ship color, or Nebula's starfighter (drawn by setTheme) -->
+      <svg id="theme-indicator" viewBox="-13 -10 28 20" aria-hidden="true">
+        <path fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round"/>
+      </svg>
+      <canvas id="theme-ship-art" class="hidden" aria-hidden="true"></canvas>
+    </button>
+  </div>
 
   <!-- Arcade Game Display Wrapper -->
   <main>
@@ -1273,6 +1327,7 @@
     const UPRIGHT_GAIN = 1.05; // show the playfield upright when that makes its area this much bigger
     const SMALL_GAIN = 1.1; // use the small touch buttons when that makes the playfield's area this much bigger
     const SIDES_LOSS = 0.95; // touch buttons go at the sides unless below makes the playfield's area bigger than this allows
+    const QUICK_CLEAR = 24; // px between the quick settings buttons and the side column of touch buttons below them, so a tap doesn't hit the wrong one
     const HANDS_APART = 24; // px at least between the two hands of touch buttons below the playfield (Hyperspace and Pause), so a tap doesn't hit the wrong one
     // The player's layout choices (pause menu); 'auto' leaves them to resize()
     const BUTTON_SIZES = ['auto', 'large', 'small'];
@@ -2235,9 +2290,11 @@
           tab.addEventListener('click', () => { this.scoresTab = Number(tab.dataset.scoresTab); this.renderLeaderboard(); });
         }
 
-        for (const button of document.querySelectorAll('[data-fullscreen-toggle]')) {
+        for (const button of [document.getElementById('btn-fullscreen'), ...document.querySelectorAll('[data-fullscreen-toggle]')]) {
           button.addEventListener('click', () => this.toggleFullscreen());
         }
+        document.getElementById('btn-audio').addEventListener('click', () => this.toggleAudio());
+        document.getElementById('btn-theme').addEventListener('click', () => this.cycleTheme());
         document.addEventListener('fullscreenchange', () => {
           this.resize();
           this.updateFullscreenAvailability();
@@ -2370,16 +2427,36 @@
         // (the part of a gesture-bar strip that's really on the page: see gestureStrip())
         const strip = this.gestureStrip();
         document.documentElement.style.setProperty('--strip', `${strip}px`);
+        this.stripOffPage = !strip && this.reportedStrip() > 0;
+        document.body.classList.toggle('strip-off-page', this.stripOffPage);
         this.useLayoutChoices(); // (the window may have turned between portrait and landscape)
         this.fitChrome();
         const ui = this.layoutElements();
         if (!ui) return;
         ui.touch.style.transform = '';
+        document.getElementById('quick-settings').style.transform = ''; // (at the page's corner while the layout is chosen: see placeQuickSettings())
         ui.touch.classList.remove('two-row', 'small', 'pill');
         for (const el of [ui.leftHand, ui.rightHand]) el.style.left = el.style.top = '';
 
         const chosen = this.chooseLayout();
-        const fit = this.fitButtons(chosen);
+        let fit = this.fitButtons(chosen);
+        // With the buttons at the sides and the quick settings in a column, see whether a
+        // row of them would let the right side column have longer pills or more space
+        // between its buttons (it has more height below a row); if so, the row
+        if (fit.ok && this.atSides && !this.quickRow) {
+          const quick = document.getElementById('quick-settings');
+          const look = () => [parseFloat(ui.touch.style.getPropertyValue('--pill')) || 1, this.buttonGap.y];
+          const inColumn = look();
+          quick.classList.add('row');
+          this.quickRow = true;
+          const rowFit = this.fitButtons(chosen), inRow = look();
+          if (inRow[0] > inColumn[0] || (inRow[0] === inColumn[0] && inRow[1] > inColumn[1])) fit = rowFit;
+          else {
+            quick.classList.remove('row');
+            this.quickRow = false;
+            fit = this.fitButtons(chosen);
+          }
+        }
         if (!fit.ok) return;
         const { pixelsW, pixelsH, dpr } = this.sizeFrame(fit);
         this.placeButtons();
@@ -2399,6 +2476,31 @@
         // Enlarge the HUD on small screens so the score stays at least ~12 CSS px tall
         const cssScale = fit.w / this.viewW;
         this.hudScale = Math.min(2.2, Math.max(1, 12 / (18 * cssScale)));
+        // The quick settings buttons go next to the game. With the touch buttons below
+        // the playfield, in a row where that covers less of the playfield than their
+        // column (where there's room above the playfield, or it's wide).
+        const f = ui.frame.getBoundingClientRect(), quickEl = document.getElementById('quick-settings');
+        const covered = () => {
+          const q = quickEl.getBoundingClientRect();
+          return Math.max(0, Math.min(q.right, f.right) - Math.max(q.left, f.left)) * Math.max(0, Math.min(q.bottom, f.bottom) - Math.max(q.top, f.top));
+        };
+        if (!this.atSides) {
+          quickEl.classList.remove('row');
+          this.placeQuickSettings(false);
+          const inColumn = covered();
+          quickEl.classList.add('row');
+          this.placeQuickSettings(true);
+          this.quickRow = covered() < inColumn;
+          quickEl.classList.toggle('row', this.quickRow);
+        }
+        this.placeQuickSettings(this.quickRow);
+        // Where they're over the playfield's top right, the WAVE count moves out of their
+        // way: left of their column, or below their row (in view units: hudRightInset
+        // from the right edge, hudTopInset from the top)
+        const quick = quickEl.getBoundingClientRect();
+        const over = quick.left < f.right && quick.bottom > f.top;
+        this.hudRightInset = over && !this.quickRow ? (f.right - quick.left + 8) / cssScale : 0;
+        this.hudTopInset = over && this.quickRow ? (quick.bottom - f.top + 4) / cssScale : 0;
 
         // The menus on the playfield fit its new size now (not a frame later, when their
         // own ResizeObserver would)
@@ -2419,8 +2521,13 @@
       // in any other case, or before a tap in this setup, the reported strip is taken as
       // it is. (All or none: a page that reaches even a little way into the strip keeps
       // all of it.)
+      // The gesture-bar strip Android reports (the bottom safe area), on the page or not
+      reportedStrip() {
+        return parseFloat(getComputedStyle(document.getElementById('safe-area-probe')).paddingBottom) || 0;
+      }
+
       gestureStrip() {
-        const reported = parseFloat(getComputedStyle(document.getElementById('safe-area-probe')).paddingBottom) || 0;
+        const reported = this.reportedStrip();
         if (!reported || !this.tapsPlacePage()) return reported;
         const top = this.pageTops[this.screenKey()];
         // (a page right at the top of the screen in a browser window doesn't add up:
@@ -2524,25 +2631,42 @@
 
       // The lowest a side column may reach: the bottom of the play area, but above a
       // gesture-bar strip (the play area goes down into it: see body.sides), so a tap on
-      // a button isn't taken for a swipe, and 8 px from the bottom where there's none
+      // a button isn't taken for a swipe, and 8 px from the bottom where there's none (or
+      // right down to it where the strip is below the page: see body.strip-off-page)
       buttonsBottom() {
-        return Math.min(this.ui.main.getBoundingClientRect().bottom, innerHeight - Math.max(8, this.gestureStrip()));
+        return Math.min(this.ui.main.getBoundingClientRect().bottom, innerHeight - (this.stripOffPage ? 0 : Math.max(8, this.gestureStrip())));
       }
 
-      // Whether the side columns fit in the play area's height (above buttonsBottom())
-      sidesFit() {
+      // Whether the side columns fit in the play area's height (above buttonsBottom()),
+      // next to a playfield frameW wide (its outline included), the right one below the
+      // quick settings buttons where it's under them
+      sidesFit(frameW) {
         const { main, leftHand, rightHand } = this.ui;
-        return Math.max(leftHand.offsetHeight, rightHand.offsetHeight) <= this.buttonsBottom() - main.getBoundingClientRect().top;
+        const top = main.getBoundingClientRect().top, bottom = this.buttonsBottom();
+        return leftHand.offsetHeight <= bottom - top && rightHand.offsetHeight <= bottom - this.rightColumnHighest(frameW);
+      }
+
+      // The highest the right side column may start, next to a playfield frameW wide (its
+      // outline included; the playfield is centered in the play area): QUICK_CLEAR below
+      // the quick settings buttons at the top right of the page where the column comes
+      // within QUICK_CLEAR of them sideways, otherwise the play area's top
+      rightColumnHighest(frameW) {
+        const { main, rightHand } = this.ui;
+        const room = main.getBoundingClientRect(), quick = document.getElementById('quick-settings').getBoundingClientRect();
+        const columnRight = room.left + room.width / 2 + frameW / 2 + 8 + rightHand.offsetWidth;
+        return columnRight + QUICK_CLEAR > quick.left ? Math.max(room.top, quick.bottom + QUICK_CLEAR) : room.top;
       }
 
       // Where a side column's top goes: with its top button (rotate left, Fire) level with
       // the middle of the playfield (centered in the play area), kept within the play area
-      // and above buttonsBottom()
-      columnTop(hand) {
+      // (the right one below the quick settings where it's under them: see
+      // rightColumnHighest(); frameW is the playfield's width) and above buttonsBottom()
+      columnTop(hand, frameW) {
         const { main, leftHand } = this.ui;
         const room = main.getBoundingClientRect(), middle = (room.top + room.bottom) / 2;
         const topButton = hand === leftHand ? hand.firstElementChild : hand.lastElementChild; // (the right column is bottom up)
-        return Math.max(room.top, Math.min(this.buttonsBottom() - hand.offsetHeight, middle - topButton.offsetHeight / 2));
+        const highest = hand === leftHand ? room.top : this.rightColumnHighest(frameW);
+        return Math.max(highest, Math.min(this.buttonsBottom() - hand.offsetHeight, middle - topButton.offsetHeight / 2));
       }
 
       // Choose the layout, trying each in turn, and lay the page out with it: the
@@ -2570,10 +2694,17 @@
           if (hidden && (!kept || area(hidden) >= 1.01 * area(kept))) return { ...hidden, noFooter: true, bare };
           return kept && { ...kept, noFooter: false, bare };
         };
+        // (the right column below the quick settings buttons: in their column, or where
+        // it doesn't fit below that, in a row)
+        const quick = document.getElementById('quick-settings');
         const atSidesFit = (aspect, small) => {
           this.setSides(true, small);
-          const f = withFooter(() => { const f = this.fitFrame(aspect); return f.ok && this.sidesFit() ? f : null; });
-          return f && { ...f, small };
+          for (const quickRow of [false, true]) {
+            quick.classList.toggle('row', quickRow);
+            const f = withFooter(() => { const f = this.fitFrame(aspect); return f.ok && this.sidesFit(f.w) ? f : null; });
+            if (f) return { ...f, small, quickRow };
+          }
+          return null;
         };
         // The best layout for a playfield of the given shape: buttons below it (two rows
         // for an upright one, so the hands sit lower on a tall device) or at the sides.
@@ -2635,6 +2766,8 @@
         // Lay the page out with it
         this.atSides = chosen.sides;
         this.smallButtons = chosen.small;
+        this.quickRow = !!(this.atSides && chosen.quickRow);
+        quick.classList.toggle('row', this.quickRow);
         this.setSides(this.atSides, this.smallButtons);
         if (!this.atSides && chosen.belowRows) touch.classList.add('two-row');
         this.noFooter = chosen.noFooter;
@@ -2683,7 +2816,7 @@
         for (const shape of [1.5, 1.4, 1.3, 1.2, 1.1]) {
           setPills(shape);
           const pill = this.fitFrame(aspect);
-          const fits = atSides ? this.sidesFit() : this.buttonsFitAcross();
+          const fits = atSides ? this.sidesFit(pill.w) : this.buttonsFitAcross();
           if (sameSize(pill, fit) && fits) { fit = pill; pills = true; break; }
         }
         if (!pills) setPills(null);
@@ -2694,13 +2827,13 @@
         // sides. (Between two rows below it, see where the buttons are lifted.)
         const usual = this.smallButtons ? 4 : 8;
         this.buttonGap = { x: usual, y: usual };
-        const columnTops = () => atSides ? [this.columnTop(leftHand), this.columnTop(rightHand)] : [];
-        const tops = columnTops();
+        const columnTops = (frameW) => atSides ? [this.columnTop(leftHand, frameW), this.columnTop(rightHand, frameW)] : [];
+        const tops = columnTops(fit.w);
         for (const axis of atSides ? ['y'] : ['x']) {
           for (let gap = usual + 8; gap > usual; gap -= 2) {
             touch.style.setProperty(`--gap-${axis}`, `${gap}px`);
             const spaced = this.fitFrame(aspect);
-            const fits = atSides ? this.sidesFit() && columnTops().every((top, i) => Math.abs(top - tops[i]) < 0.5)
+            const fits = atSides ? this.sidesFit(spaced.w) && columnTops(spaced.w).every((top, i) => Math.abs(top - tops[i]) < 0.5)
               : this.buttonsFitAcross();
             if (sameSize(spaced, fit) && fits) { fit = spaced; this.buttonGap[axis] = gap; break; }
             touch.style.removeProperty(`--gap-${axis}`);
@@ -2759,9 +2892,36 @@
         const f = frame.getBoundingClientRect();
         const leftEdge = f.left - OUTLINE - 8, rightEdge = f.right + OUTLINE + 8;
         for (const hand of [leftHand, rightHand]) {
-          hand.style.top = `${Math.round(this.columnTop(hand))}px`;
+          hand.style.top = `${Math.round(this.columnTop(hand, f.width + 2 * OUTLINE))}px`;
           hand.style.left = `${Math.round(hand === leftHand ? leftEdge - hand.offsetWidth : rightEdge)}px`;
         }
+      }
+
+      // Moves the quick settings buttons in from the page's top right corner (where they
+      // are while the layout is chosen) to the top right of the game, so they're never
+      // far from it: their column beside it, level with the playfield's top, 8 px from
+      // its outline or QUICK_CLEAR from the side column of touch buttons (or above that
+      // column, lined up with it); their row
+      // above it, 8 px above the playfield's outline, flush with its right (or with the
+      // side column's). Where there's no room for that, they stay at the corner, over
+      // the playfield.
+      placeQuickSettings(row) {
+        const { frame, rightHand } = this.ui, quick = document.getElementById('quick-settings');
+        quick.style.transform = '';
+        const q = quick.getBoundingClientRect(), f = frame.getBoundingClientRect();
+        const right = this.atSides ? rightHand.getBoundingClientRect().right : f.right + OUTLINE, top = f.top - OUTLINE;
+        let dx, dy;
+        if (row) {
+          dx = Math.min(0, right - q.right);
+          dy = Math.max(0, top - 8 - q.bottom);
+        } else {
+          dx = Math.min(0, right + (this.atSides ? QUICK_CLEAR : 8) - q.left);
+          dy = q.left + dx >= right ? Math.max(0, top - q.top) : 0; // (only beside the game)
+          // (above the side column of touch buttons: lined up with it, 8 px from the
+          // playfield's outline, and no lower, so the column stays QUICK_CLEAR below)
+          if (this.atSides && q.left + dx < right) dx = Math.min(0, rightHand.getBoundingClientRect().left - q.left);
+        }
+        quick.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : '';
       }
 
       // The Fullscreen button/F key only make sense when the Fullscreen API is supported
@@ -2778,8 +2938,9 @@
 
       updateFullscreenAvailability() {
         const available = this.canToggleFullscreen();
-        for (const button of document.querySelectorAll('[data-fullscreen-toggle]')) button.classList.toggle('hidden', !available);
+        for (const button of [document.getElementById('btn-fullscreen'), ...document.querySelectorAll('[data-fullscreen-toggle]')]) button.classList.toggle('hidden', !available);
         const on = !!document.fullscreenElement;
+        document.getElementById('btn-fullscreen').classList.toggle('on', on);
         for (const status of document.querySelectorAll('[data-fullscreen-status]')) {
           status.textContent = on ? 'ON' : 'OFF';
           status.className = `status ${on ? 'lit' : 'dim'}`;
@@ -2910,6 +3071,21 @@
         document.documentElement.style.setProperty('--primary-color', theme.primary);
         document.documentElement.style.setProperty('--glow-color', theme.glow);
         for (const name of document.querySelectorAll('[data-theme-name]')) name.textContent = theme.name.toUpperCase();
+        // The palette button: the ship in the palette's ship color, or Nebula's starfighter
+        const shipIcon = document.querySelector('#theme-indicator path');
+        shipIcon.setAttribute('d', `M${SHIP_OUTLINE.map(([x, y]) => `${x} ${y}`).join(' L')} Z`);
+        shipIcon.setAttribute('stroke', theme.ship);
+        const art = document.getElementById('theme-ship-art');
+        document.getElementById('theme-indicator').classList.toggle('hidden', !!theme.realistic);
+        art.classList.toggle('hidden', !theme.realistic);
+        if (theme.realistic) {
+          const dpr = window.devicePixelRatio || 1;
+          art.width = Math.round(28 * dpr); art.height = Math.round(21 * dpr);
+          const c = art.getContext('2d');
+          c.setTransform(dpr, 0, 0, dpr, 0, 0);
+          c.clearRect(0, 0, 28, 21);
+          this.art.drawStarfighterIcon(c, 14, 10.5, 0, 26);
+        }
         this.requestRender();
       }
 
@@ -2922,7 +3098,8 @@
 
       setAudioMuted(isMuted) {
         this.sound.setMuted(isMuted);
-        // (in the pause menu and Settings)
+        // (the quick settings button, and in the pause menu and Settings)
+        document.getElementById('btn-audio').classList.toggle('muted', isMuted);
         for (const menuStatus of document.querySelectorAll('[data-sound-status]')) {
           menuStatus.textContent = isMuted ? 'OFF' : 'ON';
           menuStatus.className = `status ${isMuted ? 'warn' : 'lit'}`;
@@ -4505,11 +4682,12 @@
         ctx.fillText(`HI: ${Math.max(this.score, this.highScore).toLocaleString()}`, 0, 40);
         ctx.restore();
 
+        // (out of the way of the quick settings buttons where they're over the playfield)
         ctx.save();
-        ctx.translate(this.viewW, 0);
+        ctx.translate(this.viewW - Math.max(30 * s, this.hudRightInset || 0), this.hudTopInset || 0);
         ctx.scale(s, s);
         ctx.textAlign = 'right';
-        ctx.fillText(`WAVE ${this.wave}`, -30, 42);
+        ctx.fillText(`WAVE ${this.wave}`, 0, 42);
         ctx.restore();
 
         ctx.strokeStyle = theme.primary;

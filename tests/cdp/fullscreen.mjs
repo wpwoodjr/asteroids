@@ -5,6 +5,7 @@ export default async function ({ send, ev, base, sleep }) {
   const out = [];
   const ok = (n, c, x = '') => out.push(`${c ? 'PASS' : 'FAIL'} ${n}${x ? ' — ' + x : ''}`);
   const hidden = `({ btn: document.getElementById('btn-settings-fullscreen').classList.contains('hidden'),
+                     icon: document.getElementById('btn-fullscreen').classList.contains('hidden'),
                      help: document.getElementById('help-fullscreen-key').classList.contains('hidden'),
                      pause: document.getElementById('btn-pause-fullscreen').classList.contains('hidden') })`;
 
@@ -21,11 +22,11 @@ export default async function ({ send, ev, base, sleep }) {
   await sleep(2500);
 
   let h = await ev(hidden);
-  ok('browser tab: button + help shown, and in the pause menu', !h.btn && !h.help && !h.pause, JSON.stringify(h));
+  ok('browser tab: button + help shown, and in the pause menu and the quick settings', !h.btn && !h.help && !h.pause && !h.icon, JSON.stringify(h));
 
   await ev('__setDisplayFullscreen(true)');
   h = await ev(hidden);
-  ok('fullscreen PWA: button + help hidden (live update), and in the pause menu', h.btn && h.help && h.pause, JSON.stringify(h));
+  ok('fullscreen PWA: button + help hidden (live update), and in the pause menu and the quick settings', h.btn && h.help && h.pause && h.icon, JSON.stringify(h));
   ok('F key ignored in fullscreen PWA', await ev(`(() => {
     let called = false;
     const orig = document.documentElement.requestFullscreen;
@@ -37,7 +38,7 @@ export default async function ({ send, ev, base, sleep }) {
 
   await ev('__setDisplayFullscreen(false)');
   h = await ev(hidden);
-  ok('standalone window: button shown again', !h.btn && !h.help && !h.pause, JSON.stringify(h));
+  ok('standalone window: button shown again', !h.btn && !h.help && !h.pause && !h.icon, JSON.stringify(h));
 
   await ev(`document.getElementById('btn-settings-fullscreen').click()`, { userGesture: true });
   await sleep(800);
@@ -55,6 +56,18 @@ export default async function ({ send, ev, base, sleep }) {
   ok('pause menu Fullscreen button enters fullscreen again', (await ev('!!document.fullscreenElement')) && (await status()) === 'ON');
   await ev('document.exitFullscreen()');
   await sleep(500);
+  // The quick settings button turns it on (showing the exit-fullscreen icon) and off
+  const icon = () => ev(`(() => { const b = document.getElementById('btn-fullscreen');
+    return { on: !!document.fullscreenElement, exitIcon: b.classList.contains('on') && getComputedStyle(b.querySelector('.fs-exit')).display !== 'none'
+      && getComputedStyle(b.querySelector('.fs-enter')).display === 'none' }; })()`);
+  await ev(`document.getElementById('btn-fullscreen').click()`, { userGesture: true });
+  await sleep(800);
+  let ic = await icon();
+  ok('quick settings Fullscreen button enters fullscreen, showing the exit icon', ic.on && ic.exitIcon, JSON.stringify(ic));
+  await ev(`document.getElementById('btn-fullscreen').click()`, { userGesture: true });
+  await sleep(800);
+  ic = await icon();
+  ok('quick settings Fullscreen button leaves fullscreen, showing the enter icon', !ic.on && !ic.exitIcon, JSON.stringify(ic));
 
   ok('no Fullscreen API (iPhone): hidden', await ev(`(() => {
     Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });

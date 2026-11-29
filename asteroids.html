@@ -378,8 +378,9 @@
     #btn-touch-turn { display: none; }
     #touch-controls.gestures :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust) { display: none; }
     #touch-controls.gestures #btn-touch-turn { display: flex; touch-action: none; }
-    #btn-touch-turn { width: 152px; height: 72px; }
-    #touch-controls.sides #btn-touch-turn { width: 72px; }
+    /* (its short side as long as Fire's) */
+    #btn-touch-turn { width: 160px; height: 80px; }
+    #touch-controls.sides #btn-touch-turn { width: 80px; }
     .turn-arrows { display: flex; gap: 0.75rem; margin: 0.125rem 0 0.375rem; color: var(--gray-500); }
     .turn-arrows svg { width: 10px; height: 12px; fill: currentColor; }
     #btn-touch-turn .turn-up { width: 12px; height: 10px; fill: var(--green-600); }
@@ -411,9 +412,28 @@
        the player picks them */
     #touch-controls.small :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust) { width: 52px; height: 52px; }
     #touch-controls.small #btn-touch-fire { width: 60px; height: 60px; }
-    #touch-controls.small #btn-touch-turn { width: 108px; height: 52px; }
-    #touch-controls.small.sides #btn-touch-turn { width: 52px; }
+    #touch-controls.small #btn-touch-turn { width: 120px; height: 60px; }
+    #touch-controls.small.sides #btn-touch-turn { width: 60px; }
     #touch-controls.small #btn-touch-turn span:last-child { font-size: 7px; }
+    /* Aim controls (Settings: Controls): the aim dial, drawn by #aim-dial (much bigger,
+       over the playfield if need be) over the move pad's place, a round button's size,
+       which is what the layout goes by. A finger on the ring points the way the ship
+       should face; one landing in the inner circle thrusts (see bindGestures()). Hyperspace goes
+       to the right hand: left of Fire on one row, or under it on two rows. */
+    #touch-controls.gestures.aim #btn-touch-turn { width: 72px; height: 72px; aspect-ratio: 1; border-radius: 50%; visibility: hidden; }
+    #touch-controls.gestures.aim.small #btn-touch-turn { width: 52px; height: 52px; }
+    #touch-controls.two-row.aim #btn-touch-fire { grid-column: 2; grid-row: 1; }
+    #touch-controls.two-row.aim #btn-touch-pause { grid-column: 1; grid-row: 2; }
+    #touch-controls.two-row.aim #btn-touch-hyperspace { grid-column: 2; grid-row: 2; }
+    #aim-dial { position: fixed; z-index: 25; pointer-events: none; overflow: visible; }
+    #aim-dial circle { fill: rgba(23, 23, 23, 0.35); stroke: var(--gray-600); stroke-width: 1.5; }
+    #aim-dial .aim-pointer { stroke: #ffffff; stroke-width: 3; stroke-linecap: round; visibility: hidden; transform: rotate(var(--aim, 0rad)); }
+    #aim-dial.aiming .aim-pointer { visibility: visible; }
+    #aim-dial.aiming .aim-outer { stroke: #ffffff; }
+    #aim-dial.thrusting .aim-inner { stroke: var(--green-400); fill: rgba(74, 222, 128, 0.25); }
+    /* (no browser gestures where a finger may land on the dial, which may be over anything:
+       they'd take the finger away from it) */
+    body:has(#touch-controls.aim), body:has(#touch-controls.aim) :is(main, #game-frame, #game-canvas, #touch-controls, #touch-controls > div) { touch-action: none; }
     #touch-controls.small :is(#btn-touch-hyperspace, #btn-touch-pause) { width: 56px; height: 48px; }
     #touch-controls.small #btn-touch-hyperspace { font-size: 9px; }
     #touch-controls.small :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust, #btn-touch-fire) span:last-child { font-size: 7px; }
@@ -516,6 +536,8 @@
           <p class="hint">PRESS SPACEBAR OR CLICK TO START</p>
           <!-- Which it is (gravity has its own scores; it's set in Settings) -->
           <p class="gravity-note font-arcade">GRAVITY: <span data-gravity-status class="status dim">OFF</span></p>
+          <!-- (the ship can't be lost: for trying the controls) -->
+          <button id="btn-start-practice" class="btn btn-outline">PRACTICE</button>
           <button id="btn-start-replay-best" class="hidden btn btn-gold">
             ▶ WATCH BEST GAME <span data-replay-score></span>
           </button>
@@ -579,6 +601,8 @@
           <button id="btn-restart-from-pause" class="btn btn-outline">
             RESTART (R)
           </button>
+          <!-- (in practice, back to the start screen) -->
+          <button id="btn-end-practice" class="hidden btn btn-outline">END PRACTICE</button>
           <!-- (only where fullscreen can be turned on and off: see canToggleFullscreen()) -->
           <button id="btn-pause-fullscreen" data-fullscreen-toggle class="btn btn-setting">
             FULLSCREEN: <span id="fullscreen-status" data-fullscreen-status class="status dim">OFF</span>
@@ -828,6 +852,11 @@
       </button>
     </div>
   </div>
+
+  <!-- The aim dial (Settings: Controls: Aim), placed by placeDial() -->
+  <svg id="aim-dial" class="hidden" viewBox="-50 -50 100 100" aria-hidden="true">
+    <circle class="aim-outer" r="49"/><circle class="aim-inner" r="16.33"/><path class="aim-pointer" d="M0 -19V-49"/>
+  </svg>
 
   <!-- Bottom Legend / Status -->
   <footer>
@@ -1321,6 +1350,10 @@
     // clamped per axis to 64 units (~481 px/s), so diagonal flight is faster, as in the original.
     const SHIP_THRUST = (127 * 2 / 256) * (ARCADE_FPS / 2) * ARCADE_VEL_UNIT;
 
+    // Constant turn rate with no spin momentum, as in the arcade original: 3/256 of a
+    // turn per frame, about 4.5 rad/s
+    const SHIP_TURN_SPEED = 3 / 256 * 2 * Math.PI * ARCADE_FPS;
+
     // The keys: the ship's controls (by where the key is on the keyboard, e.code), and
     // the settings keys (by the letter, e.key) with the method each calls
     const CONTROL_KEYS = {
@@ -1363,6 +1396,7 @@
     const SMALL_GAIN = 1.1; // use the small touch buttons when that makes the playfield's area this much bigger
     const SIDES_LOSS = 0.95; // touch buttons go at the sides unless below makes the playfield's area bigger than this allows
     const QUICK_CLEAR = 24; // px between the quick settings buttons and the side column of touch buttons below them, so a tap doesn't hit the wrong one
+    const QUICK_BESIDE = 8; // px between them side by side, as between the touch buttons; nearer than that, the column goes QUICK_CLEAR below them
     const HANDS_APART = 24; // px at least between the two hands of touch buttons below the playfield (Hyperspace and Pause), so a tap doesn't hit the wrong one
     // The player's layout choices (pause menu); 'auto' leaves them to resize()
     const BUTTON_SIZES = ['auto', 'large', 'small'];
@@ -1371,6 +1405,15 @@
     // The pause menu's layout choices, the values each may take
     // The panels over the playfield (see openPanel in initDOM)
     const PANELS = ['screen-help', 'screen-scores', 'screen-settings'];
+
+    // Settings: Controls, in the order the button goes through them: rotate and thrust
+    // buttons, the move pad (a thumb stick), or the aim dial (see bindGestures())
+    const CONTROLS = ['buttons', 'gestures', 'aim'];
+    // The aim dial: its size (times the round button in its place, which is what the
+    // layout goes by), its inner circle, where it thrusts (of the way out), how far off
+    // its edge a finger landing still counts (px), and how far it's moved right and up
+    // from that button's middle (px)
+    const AIM_DIAL = 2.25, AIM_INNER = 1 / 3, AIM_REACH = 16, AIM_SHIFT = 16;
     const LAYOUT_CHOICES = { buttonSize: BUTTON_SIZES, buttonPlace: BUTTON_PLACES, viewShape: VIEW_SHAPES };
     const OUTLINE = 2; // the playfield's outline, in CSS px (drawn outside #game-frame; see its CSS)
     const MENU_FPS = 30; // frame rate behind the start and game over screens
@@ -2221,6 +2264,7 @@
 
         // Input state
         this.keys = { left: false, right: false, thrust: false }; // (held down)
+        this.aim = null; // (with the aim dial, the way the ship should face: see steerToAim())
         this.canFire = true;
         this.canHyperspace = true;
         this.thrustSounding = false; // see syncThrustSound()
@@ -2355,11 +2399,13 @@
         }
         for (const id of ['btn-close-settings', 'btn-settings-ok']) document.getElementById(id).addEventListener('click', closePanel('screen-settings'));
         document.getElementById('btn-settings-palette').addEventListener('click', () => this.cycleTheme());
-        document.getElementById('btn-settings-controls').addEventListener('click', () => this.setGestureControls(!this.gestureControls));
+        document.getElementById('btn-settings-controls').addEventListener('click', () => this.setControls(CONTROLS[(CONTROLS.indexOf(this.controls) + 1) % CONTROLS.length]));
 
         document.getElementById('btn-start-game').addEventListener('click', () => this.startGame());
         document.getElementById('btn-resume-game').addEventListener('click', () => this.togglePause());
-        document.getElementById('btn-restart-from-pause').addEventListener('click', () => this.startGame());
+        document.getElementById('btn-start-practice').addEventListener('click', () => this.startGame(true));
+        document.getElementById('btn-end-practice').addEventListener('click', () => this.endPractice());
+        document.getElementById('btn-restart-from-pause').addEventListener('click', () => this.startGame(this.practice));
         for (const [id, key] of [['btn-view-shape', 'viewShape'], ['btn-button-size', 'buttonSize'], ['btn-button-place', 'buttonPlace']]) {
           document.getElementById(id).addEventListener('click', () => this.cycleLayoutChoice(key));
         }
@@ -2542,6 +2588,7 @@
         // own ResizeObserver would)
         for (const o of this.overlays()) this.fitOverlay(o);
 
+        this.placeDial();
         // Resizing the canvas clears it, so draw it again
         this.requestRender();
         window.dispatchEvent(new Event('asteroids-layout')); // (the diagnostics panel updates)
@@ -2682,15 +2729,53 @@
         return leftHand.offsetHeight <= bottom - top && rightHand.offsetHeight <= bottom - this.rightColumnHighest(frameW);
       }
 
+      // Where a side column goes across, next to a playfield frameW wide (its outline
+      // included; the playfield is centered in the play area): 8 px from its outline, and
+      // then out a quarter of the way from there to the page's edge, into the spare room,
+      // though no nearer the edge than 8 px. Both columns go out the same, and not so far
+      // that the right one comes within QUICK_BESIDE of the quick settings buttons where
+      // they're outside it (see quickOutside()).
+      sideColumnLeft(hand, frameW) {
+        const { main, leftHand, rightHand } = this.ui;
+        const room = main.getBoundingClientRect(), middle = room.left + room.width / 2;
+        const pageW = document.documentElement.clientWidth, frameRight = middle + frameW / 2;
+        const toEdge = Math.min(middle - frameW / 2, pageW - frameRight);
+        let out = Math.max(0, Math.min(toEdge / 4, toEdge - 16 - Math.max(leftHand.offsetWidth, rightHand.offsetWidth)));
+        if (this.quickOutside(frameW)) out = Math.min(out, this.quickOutsideLeft() - QUICK_BESIDE - rightHand.offsetWidth - (frameRight + 8));
+        return Math.round(hand === leftHand ? middle - frameW / 2 - 8 - out - hand.offsetWidth : frameRight + 8 + out);
+      }
+
+      // The quick settings buttons' column at the page's right edge (where it is while the
+      // layout is chosen: see placeQuickSettings()): its left
+      quickOutsideLeft() {
+        return document.getElementById('quick-settings').offsetLeft; // (not moved by placeQuickSettings()'s transform)
+      }
+
+      // Whether, with the buttons at the sides, the quick settings buttons' column stays at
+      // the page's right edge, outside the right side column: where that column fits
+      // between them and a playfield frameW wide, QUICK_BESIDE from them. Otherwise it's
+      // beside the playfield, between it and that column, or above it.
+      quickOutside(frameW) {
+        const { main, rightHand } = this.ui, room = main.getBoundingClientRect();
+        return !this.quickRow && room.left + room.width / 2 + frameW / 2 + 8 + rightHand.offsetWidth + QUICK_BESIDE <= this.quickOutsideLeft();
+      }
+
       // The highest the right side column may start, next to a playfield frameW wide (its
       // outline included; the playfield is centered in the play area): QUICK_CLEAR below
-      // the quick settings buttons at the top right of the page where the column comes
-      // within QUICK_CLEAR of them sideways, otherwise the play area's top
+      // the quick settings buttons where the column comes within QUICK_BESIDE of them
+      // sideways, otherwise the play area's top. Their column is outside it at the page's
+      // edge (see quickOutside()) or beside the playfield, at its top (see
+      // placeQuickSettings()); their row is at the top right of the page.
       rightColumnHighest(frameW) {
         const { main, rightHand } = this.ui;
         const room = main.getBoundingClientRect(), quick = document.getElementById('quick-settings').getBoundingClientRect();
-        const columnRight = room.left + room.width / 2 + frameW / 2 + 8 + rightHand.offsetWidth;
-        return columnRight + QUICK_CLEAR > quick.left ? Math.max(room.top, quick.bottom + QUICK_CLEAR) : room.top;
+        if (this.quickOutside(frameW)) return room.top;
+        const columnLeft = this.sideColumnLeft(rightHand, frameW), columnRight = columnLeft + rightHand.offsetWidth;
+        if (!this.quickRow) {
+          const quickRight = room.left + room.width / 2 + frameW / 2 + 8 + quick.width;
+          return columnLeft < quickRight + QUICK_BESIDE ? Math.max(room.top, Math.max(quick.top, room.top) + quick.height + QUICK_CLEAR) : room.top;
+        }
+        return columnRight + QUICK_BESIDE > quick.left ? Math.max(room.top, quick.bottom + QUICK_CLEAR) : room.top;
       }
 
       // Where a side column's top goes: with its top button (rotate left, Fire) level with
@@ -2925,20 +3010,22 @@
           }
           return;
         }
-        // Buttons at the sides: each column next to the playfield, at columnTop()
-        const f = frame.getBoundingClientRect();
-        const leftEdge = f.left - OUTLINE - 8, rightEdge = f.right + OUTLINE + 8;
+        // Buttons at the sides: each column beside the playfield (see sideColumnLeft()), at
+        // columnTop()
+        const frameW = frame.getBoundingClientRect().width + 2 * OUTLINE;
         for (const hand of [leftHand, rightHand]) {
-          hand.style.top = `${Math.round(this.columnTop(hand, f.width + 2 * OUTLINE))}px`;
-          hand.style.left = `${Math.round(hand === leftHand ? leftEdge - hand.offsetWidth : rightEdge)}px`;
+          hand.style.top = `${Math.round(this.columnTop(hand, frameW))}px`;
+          hand.style.left = `${this.sideColumnLeft(hand, frameW)}px`;
         }
       }
 
       // Moves the quick settings buttons in from the page's top right corner (where they
       // are while the layout is chosen) to the top right of the game, so they're never
       // far from it: their column beside it, level with the playfield's top, 8 px from
-      // its outline or QUICK_CLEAR from the side column of touch buttons (or above that
-      // column, lined up with it); their row
+      // its outline (with the buttons at the sides, at the page's edge outside the right
+      // column where it fits between them and the playfield, otherwise beside the
+      // playfield, the column keeping QUICK_CLEAR below them where it's within QUICK_BESIDE of them sideways: see
+      // quickOutside() and rightColumnHighest()); their row
       // above it, 8 px above the playfield's outline, flush with its right (or with the
       // side column's). Where there's no room for that, they stay at the corner, over
       // the playfield.
@@ -2951,12 +3038,14 @@
         if (row) {
           dx = Math.min(0, right - q.right);
           dy = Math.max(0, top - 8 - q.bottom);
+        } else if (this.atSides) {
+          // (at the page's edge, outside the side column, or else beside the playfield,
+          // between it and that column, or above that column)
+          dx = this.quickOutside(f.width + 2 * OUTLINE) ? 0 : f.right + OUTLINE + 8 - q.left;
+          dy = Math.max(0, top - q.top);
         } else {
-          dx = Math.min(0, right + (this.atSides ? QUICK_CLEAR : 8) - q.left);
+          dx = Math.min(0, right + 8 - q.left);
           dy = q.left + dx >= right ? Math.max(0, top - q.top) : 0; // (only beside the game)
-          // (above the side column of touch buttons: lined up with it, 8 px from the
-          // playfield's outline, and no lower, so the column stays QUICK_CLEAR below)
-          if (this.atSides && q.left + dx < right) dx = Math.min(0, rightHand.getBoundingClientRect().left - q.left);
         }
         quick.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : '';
       }
@@ -3019,7 +3108,7 @@
           }
         }
         this.useLayoutChoices();
-        this.setGestureControls(saved.controls === 'gestures', false);
+        this.setControls(CONTROLS.includes(saved.controls) ? saved.controls : 'buttons', false);
       }
 
       // The screen's orientation (not the window's: a window split with another app
@@ -3068,7 +3157,7 @@
           // A replay plays at the gravity it was recorded with; keep the player's own
           gravity: this.replay ? this.replay.gravity : this.gravityLevel,
           layout: this.layoutChoices,
-          controls: this.gestureControls ? 'gestures' : undefined
+          controls: this.controls === 'buttons' ? undefined : this.controls
         });
       }
 
@@ -3089,7 +3178,7 @@
         this.paletteHint = '';
         if (this.paletteChosen) return;
         const stage = Math.max(Math.min(waveNum, AUTO_PALETTES.length) - 1, this.paletteReached);
-        if (stage > this.paletteReached && !this.replay) {
+        if (stage > this.paletteReached && !this.replay && !this.practice) {
           this.paletteReached = stage;
           this.persistSettings();
         }
@@ -3291,7 +3380,7 @@
           const canStart = !e.repeat && !this.isModalOpen();
           if (e.key === 'r' || e.key === 'R') {
             if (canStart && (this.state === 'GAMEOVER' || this.state === 'PAUSED')) {
-              this.startGame();
+              this.startGame(this.state === 'PAUSED' && this.practice);
               e.preventDefault();
               return;
             }
@@ -3429,6 +3518,15 @@
       // a thumb drifting a little doesn't do both; and it has to be further up
       // (THRUST_SLIDE) to thrust than to the side to turn. A finger on the pad is followed until
       // it lifts, wherever it goes.
+      // The aim dial (Settings: Controls: Aim) is round: a finger on its ring (or beyond)
+      // points the way the ship should face, all the way round, and the ship turns the
+      // short way round to face it, at its usual speed, and stops there (see
+      // steerToAim()). A finger landing in the inner circle (AIM_INNER of the way out)
+      // thrusts, and keeps thrusting slid out onto the ring, aiming too, until it lifts;
+      // one that lands on the ring and slides into the middle doesn't thrust, and the ship
+      // keeps turning to where it last pointed. A finger landing a little off it (AIM_REACH
+      // px beyond its edge, though not on a button) counts as on it. It's followed until it
+      // lifts, wherever it goes.
       bindGestures() {
         const SLIDE = 12; // px from the pad's middle before a finger turns the ship
         const THRUST_SLIDE = 20; // px above it before it thrusts (more, so it's not by mistake)
@@ -3436,7 +3534,7 @@
         const pad = (id, update) => {
           const el = document.getElementById(id), fingers = new Map();
           el.addEventListener('pointerdown', (e) => {
-            if (!this.gestureControls) return;
+            if (!this.gestureControls || this.aimControls) return;
             this.sound.ensureActive();
             const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
             const f = { x, y, dx: e.clientX - x, dy: e.clientY - y };
@@ -3470,15 +3568,95 @@
           el.classList.toggle('turning-right', this.keys.right);
           el.classList.toggle('thrusting', this.keys.thrust);
         });
+        // The aim dial (this.dial: see placeDial()): its fingers, followed on the page
+        const aimFingers = new Map(), dialEl = document.getElementById('aim-dial');
+        let aimSteering = null;
+        const aimUpdate = () => {
+          if (!aimFingers.has(aimSteering?.id)) aimSteering = [...aimFingers.values()].pop() || null;
+          const d = this.dial, playing = !this.replay;
+          const dx = aimSteering && d ? aimSteering.x - d.x : 0, dy = aimSteering && d ? aimSteering.y - d.y : 0;
+          const inner = !!d && Math.hypot(dx, dy) <= d.r * AIM_INNER;
+          // (on the ring it aims; in the middle it keeps turning to the last aim. A finger
+          // that landed in the middle thrusts until it lifts, wherever it slides.)
+          // (this.aim is the way in the world: turned back a quarter turn from the screen's
+          // when the playfield is drawn upright, turned a quarter turn: see render())
+          const turn = this.rotated ? Math.PI / 2 : 0;
+          if (!playing || !aimSteering) this.aim = null;
+          else if (!inner) this.aim = Math.atan2(dy, dx) - turn;
+          if (this.aim === null) this.keys.left = this.keys.right = false;
+          else dialEl.style.setProperty('--aim', `${this.aim + turn + Math.PI / 2}rad`);
+          this.keys.thrust = playing && !!aimSteering?.thrust;
+          dialEl.classList.toggle('aiming', this.aim !== null);
+          dialEl.classList.toggle('thrusting', this.keys.thrust);
+        };
+        document.addEventListener('pointerdown', (e) => {
+          const d = this.dial;
+          if (!this.aimControls || !d || this.state !== 'PLAYING' || e.pointerType === 'mouse') return;
+          if (e.target instanceof Element && e.target.closest('button, a, input, select, textarea, label')) return;
+          if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > d.r + AIM_REACH) return;
+          e.preventDefault();
+          this.sound.ensureActive();
+          aimSteering = { id: e.pointerId, x: e.clientX, y: e.clientY, thrust: Math.hypot(e.clientX - d.x, e.clientY - d.y) <= d.r * AIM_INNER };
+          aimFingers.set(e.pointerId, aimSteering);
+          aimUpdate();
+        });
+        document.addEventListener('pointermove', (e) => {
+          const f = aimFingers.get(e.pointerId);
+          if (!f) return;
+          f.x = e.clientX; f.y = e.clientY;
+          aimSteering = f;
+          aimUpdate();
+        });
+        const aimLift = (e) => { if (aimFingers.delete(e.pointerId)) aimUpdate(); };
+        document.addEventListener('pointerup', aimLift);
+        document.addEventListener('pointercancel', aimLift);
       }
 
-      // Buttons, or gesture controls (see bindGestures())
-      setGestureControls(on, save = true) {
-        this.gestureControls = on;
+      // The aim dial: AIM_DIAL times the size of the move pad's place (a round button's), on
+      // it (AIM_SHIFT right and up), though kept on the page (over the playfield if need be); this.dial is its
+      // middle and radius, or null when it's not shown
+      placeDial() {
+        const dial = document.getElementById('aim-dial'), pad = document.getElementById('btn-touch-turn');
+        const on = !!this.aimControls && pad.offsetWidth > 0;
+        dial.classList.toggle('hidden', !on);
+        this.dial = null;
+        if (!on) return;
+        const b = pad.getBoundingClientRect(), r = pad.offsetWidth * AIM_DIAL / 2, page = document.documentElement;
+        const within = (v, size) => Math.min(Math.max(v, r + 4), size - r - 4);
+        const x = b.left + b.width / 2 + AIM_SHIFT, y = b.top + b.height / 2 - AIM_SHIFT;
+        this.dial = { x: within(x, page.clientWidth), y: within(y, page.clientHeight), r };
+        Object.assign(dial.style, { left: `${this.dial.x - r}px`, top: `${this.dial.y - r}px`, width: `${2 * r}px`, height: `${2 * r}px` });
+      }
+
+      // With the aim dial: turn the ship the short way round towards this.aim, through the
+      // turn keys, so a replay repeats it. It stops within half a frame's turn of it (at
+      // least half a 60 Hz frame's, so a shorter frame after a longer one doesn't turn it
+      // back a hair).
+      steerToAim(dt) {
+        if (!this.ship) return;
+        const off = ((this.aim - this.ship.angle) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+        const near = SHIP_TURN_SPEED * Math.max(dt, 1 / 60) / 2;
+        this.keys.left = off < -near;
+        this.keys.right = off > near;
+      }
+
+      // Buttons, the move pad or the aim dial (CONTROLS; see bindGestures())
+      setControls(mode, save = true) {
+        this.controls = mode;
+        this.gestureControls = mode !== 'buttons';
+        this.aimControls = mode === 'aim';
         this.keys.left = this.keys.right = this.keys.thrust = false;
+        this.aim = null;
         document.getElementById('btn-touch-turn').classList.remove('turning-left', 'turning-right', 'thrusting');
-        document.getElementById('touch-controls').classList.toggle('gestures', on);
-        for (const status of document.querySelectorAll('[data-controls-status]')) status.textContent = on ? 'GESTURES' : 'BUTTONS';
+        document.getElementById('aim-dial').classList.remove('aiming', 'thrusting');
+        // (Hyperspace to the right hand with the aim dial: see the CSS)
+        const [leftHand, rightHand] = document.getElementById('touch-controls').children;
+        const hyperspace = document.getElementById('btn-touch-hyperspace');
+        if (this.aimControls) rightHand.insertBefore(hyperspace, document.getElementById('btn-touch-thrust'));
+        else leftHand.appendChild(hyperspace);
+        document.getElementById('touch-controls').classList.toggle('gestures', this.gestureControls);
+        document.getElementById('touch-controls').classList.toggle('aim', this.aimControls);
+        for (const status of document.querySelectorAll('[data-controls-status]')) status.textContent = mode.toUpperCase();
         if (save) this.persistSettings();
         this.resize();
       }
@@ -3555,16 +3733,20 @@
         this.keys.left = false;
         this.keys.right = false;
         this.keys.thrust = false;
+        this.aim = null;
         this.canFire = true;
         this.canHyperspace = true;
       }
 
-      // Start a new game and record it (see Replays)
-      startGame() {
+      // Start a new game and record it (see Replays). Practice: the ship can't be lost
+      // (nothing hits it, and hyperspace always works), and nothing is kept: no score, no
+      // replay, no palette reached.
+      startGame(practice = false) {
         this.commitInitials(); // Play Again before saving the initials still keeps them
         if (this.replay) this.stopReplay();
+        this.practice = practice;
         const seed = Math.floor(Math.random() * 2 ** 32);
-        this.recording = { v: REPLAY_VERSION, seed, gravity: this.gravityLevel, frames: '', events: [] };
+        this.recording = practice ? null : { v: REPLAY_VERSION, seed, gravity: this.gravityLevel, frames: '', events: [] };
         this.beginGame(seed);
       }
 
@@ -3797,7 +3979,7 @@
           hitSize: 42,   // arcade collision units as a target
           hitterSize: 28, // added when the ship runs into something
           // No spawn shield, as in the arcade original; respawn waits for a clear area instead
-          invulnerable: 0, // (no shield in play, as in the arcade; tests set it above 0 so nothing can hit the ship)
+          invulnerable: this.practice && !this.replay ? Infinity : 0, // (no shield in play, as in the arcade, but in practice; tests set it above 0 so nothing can hit the ship)
           deadTimer: 0,
           hyperTimer: 0,
           hyperDoomed: false
@@ -3929,6 +4111,7 @@
 
       // Called when the hyperspace timer runs out
       exitHyperspace() {
+        if (this.ship.hyperDoomed && this.practice && !this.replay) this.ship.hyperDoomed = false;
         if (this.ship.hyperDoomed) {
           this.ship.hyperDoomed = false;
           this.addFloatingText(this.ship.x, this.ship.y, 'HYPERSPACE FAILED', '#c084fc', { rise: 25 });
@@ -4084,6 +4267,7 @@
           this.syncThrustSound();
           this.sound.silence();
           this.sound.suspendWhenIdle();
+          document.getElementById('btn-end-practice').classList.toggle('hidden', !this.practice);
           this.showMenu('screen-pause');
         } else if (this.state === 'PAUSED') {
           // Not from behind the Hall of Fame or Help: close that first
@@ -4097,6 +4281,16 @@
             this.sound.startUfoSiren(this.ufo.isSmall);
           }
         }
+      }
+
+      // Practice, paused: back to the start screen (the rocks drift on behind it)
+      endPractice() {
+        if (this.state !== 'PAUSED' || !this.practice || this.isModalOpen()) return;
+        this.practice = false;
+        this.ship = null;
+        this.state = 'START';
+        this.showMenu('screen-start');
+        this.scheduleFrame();
       }
 
       onShipDeath() {
@@ -4281,11 +4475,8 @@
             this.ship.hyperTimer -= dt;
             if (this.ship.hyperTimer <= 0) this.exitHyperspace();
           } else {
-            // Constant turn rate with no spin momentum, as in the arcade original:
-            // 3/256 of a turn per frame, about 4.5 rad/s
-            const rotSpeed = 3 / 256 * 2 * Math.PI * ARCADE_FPS;
-            if (this.keys.left) this.ship.angle -= rotSpeed * dt;
-            if (this.keys.right) this.ship.angle += rotSpeed * dt;
+            if (this.keys.left) this.ship.angle -= SHIP_TURN_SPEED * dt;
+            if (this.keys.right) this.ship.angle += SHIP_TURN_SPEED * dt;
 
             if (this.keys.thrust) {
               this.ship.vx += Math.cos(this.ship.angle) * SHIP_THRUST * dt;
@@ -4781,7 +4972,7 @@
         ctx.translate(this.viewW / 2, 0);
         ctx.scale(s, s);
         ctx.textAlign = 'center';
-        ctx.fillText(`HI: ${Math.max(this.score, this.highScore).toLocaleString()}`, 0, 40);
+        ctx.fillText(this.practice && !this.replay ? 'PRACTICE' : `HI: ${Math.max(this.score, this.highScore).toLocaleString()}`, 0, 40);
         ctx.restore();
 
         // (out of the way of the quick settings buttons where they're over the playfield)
@@ -4838,6 +5029,7 @@
         } else if (this.state === 'PLAYING') {
           // Frame times are rounded to 0.1 ms so a replay can repeat them exactly
           const units = Math.round(dt * DT_UNITS);
+          if (this.aim !== null) this.steerToAim(units / DT_UNITS);
           if (this.recording) {
             const held = (this.keys.left ? 1 : 0) | (this.keys.right ? 2 : 0) | (this.keys.thrust ? 4 : 0);
             this.recording.frames += String.fromCharCode(32 + units * 8 + held);

@@ -128,6 +128,7 @@ const TESTS = {
   styles: pageTest('styles.js'),
   fullscreen: async (ctx) => (await import('./cdp/fullscreen.mjs')).default(ctx),
   layout: async (ctx) => (await import('./cdp/layout.mjs')).default(ctx),
+  gestures: async (ctx) => (await import('./cdp/gestures.mjs')).default(ctx),
   pwa: async (ctx) => (await import('./cdp/pwa.mjs')).default(ctx)
 };
 

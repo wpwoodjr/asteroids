@@ -372,6 +372,22 @@
     #btn-touch-hyperspace { font-size: 12px; }
     :is(#btn-touch-left, #btn-touch-right, #btn-touch-fire) span:last-child { font-size: 9px; }
     #btn-touch-thrust span:last-child { font-size: 8px; }
+    /* Gesture controls (Settings: Controls): a move pad, a thumb stick, in place of the
+       rotate and thrust buttons (slide left or right to turn, up to thrust), so Fire is
+       always free. The pad lights up the way it's working. */
+    #btn-touch-turn { display: none; }
+    #touch-controls.gestures :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust) { display: none; }
+    #touch-controls.gestures #btn-touch-turn { display: flex; touch-action: none; }
+    #btn-touch-turn { width: 152px; height: 72px; }
+    #touch-controls.sides #btn-touch-turn { width: 72px; }
+    .turn-arrows { display: flex; gap: 0.75rem; margin: 0.125rem 0 0.375rem; color: var(--gray-500); }
+    .turn-arrows svg { width: 10px; height: 12px; fill: currentColor; }
+    #btn-touch-turn .turn-up { width: 12px; height: 10px; fill: var(--green-600); }
+    #btn-touch-turn.turning-left .turn-left, #btn-touch-turn.turning-right .turn-right { color: #ffffff; }
+    #btn-touch-turn:is(.turning-left, .turning-right) { border-color: #ffffff; }
+    #btn-touch-turn.thrusting { border-color: var(--green-400); }
+    #btn-touch-turn.thrusting .turn-up { fill: var(--green-400); }
+    #btn-touch-turn span:last-child { font-size: 9px; }
     /* Two-row touch controls (chosen by resize() when there's room): Hyperspace under
        the rotate buttons, Pause under Thrust and Fire */
     #touch-controls.two-row > div { display: grid; grid-template-columns: auto auto; justify-items: center; }
@@ -381,6 +397,9 @@
     #touch-controls.two-row :is(#btn-touch-hyperspace, #btn-touch-pause) { translate: 0 var(--row-extra, 0px); }
     #touch-controls.two-row #btn-touch-thrust { grid-column: 1; grid-row: 1; }
     #touch-controls.two-row #btn-touch-fire { grid-column: 2; grid-row: 1; }
+    #touch-controls.two-row :is(#btn-touch-turn, .gestures #btn-touch-fire) { grid-column: 1 / span 2; grid-row: 1; }
+    /* (the move pad's text a little tighter in the small size) */
+    #touch-controls.small .turn-arrows { margin-bottom: 0.125rem; }
     /* Buttons at the sides (chosen by resize() when that makes the playfield bigger, as
        on a landscape screen): each hand's buttons in a column beside the playfield,
        placed by resize(). Left: rotate left, rotate right, Hyperspace; right: Fire,
@@ -392,6 +411,9 @@
        the player picks them */
     #touch-controls.small :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust) { width: 52px; height: 52px; }
     #touch-controls.small #btn-touch-fire { width: 60px; height: 60px; }
+    #touch-controls.small #btn-touch-turn { width: 108px; height: 52px; }
+    #touch-controls.small.sides #btn-touch-turn { width: 52px; }
+    #touch-controls.small #btn-touch-turn span:last-child { font-size: 7px; }
     #touch-controls.small :is(#btn-touch-hyperspace, #btn-touch-pause) { width: 56px; height: 48px; }
     #touch-controls.small #btn-touch-hyperspace { font-size: 9px; }
     #touch-controls.small :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust, #btn-touch-fire) span:last-child { font-size: 7px; }
@@ -401,7 +423,7 @@
     /* The round buttons stretch into pills wherever there's room for them (see resize()) */
     #touch-controls.pill:not(.sides) :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust, #btn-touch-fire) { width: auto; aspect-ratio: var(--pill, 1.5); }
     /* (at the sides they stretch downwards, so they take no width from the playfield) */
-    #touch-controls.pill.sides :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust, #btn-touch-fire) { height: auto; aspect-ratio: 1 / var(--pill, 1.5); }
+    #touch-controls.pill.sides :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust, #btn-touch-fire, #btn-touch-turn) { height: auto; aspect-ratio: 1 / var(--pill, 1.5); }
     /* During a replay the ship's buttons do nothing (Pause still works) */
     body.replaying #touch-controls button:not(#btn-touch-pause) { opacity: 0.35; }
 
@@ -737,6 +759,10 @@
             <button id="btn-settings-palette" class="btn btn-setting">
               PALETTE: <span data-theme-name class="status lit">CLASSIC</span>
             </button>
+            <!-- Buttons, or gestures: a move pad (slide to turn and thrust) -->
+            <button id="btn-settings-controls" class="btn btn-setting">
+              CONTROLS: <span data-controls-status class="status lit">BUTTONS</span>
+            </button>
             <!-- Layout settings (see resize()): each cycles through its choices, which are
                  kept for wide and tall screens separately -->
             <div id="layout-config-title">WIDE SCREEN LAYOUT:</div>
@@ -764,6 +790,15 @@
   <div id="touch-controls">
     <!-- Left Hand: Rotation & Hyperspace -->
     <div>
+      <!-- (with gesture controls, in place of the rotate buttons: see bindGestures()) -->
+      <button id="btn-touch-turn" class="touch-btn round" aria-label="Move: hold or slide left or right to turn, up to thrust">
+        <svg class="turn-up" viewBox="0 0 12 10" aria-hidden="true"><path d="M1 9l5-8 5 8z"/></svg>
+        <span class="turn-arrows">
+          <svg class="turn-left" viewBox="0 0 10 12" aria-hidden="true"><path d="M9 1L1 6l8 5z"/></svg>
+          <svg class="turn-right" viewBox="0 0 10 12" aria-hidden="true"><path d="M1 1l8 5-8 5z"/></svg>
+        </span>
+        <span class="touch-label">MOVE</span>
+      </button>
       <button id="btn-touch-left" class="touch-btn round">
         <span>⟲</span>
         <span class="touch-label">LEFT</span>
@@ -2320,6 +2355,7 @@
         }
         for (const id of ['btn-close-settings', 'btn-settings-ok']) document.getElementById(id).addEventListener('click', closePanel('screen-settings'));
         document.getElementById('btn-settings-palette').addEventListener('click', () => this.cycleTheme());
+        document.getElementById('btn-settings-controls').addEventListener('click', () => this.setGestureControls(!this.gestureControls));
 
         document.getElementById('btn-start-game').addEventListener('click', () => this.startGame());
         document.getElementById('btn-resume-game').addEventListener('click', () => this.togglePause());
@@ -2664,7 +2700,8 @@
       columnTop(hand, frameW) {
         const { main, leftHand } = this.ui;
         const room = main.getBoundingClientRect(), middle = (room.top + room.bottom) / 2;
-        const topButton = hand === leftHand ? hand.firstElementChild : hand.lastElementChild; // (the right column is bottom up)
+        const shown = [...hand.children].filter((b) => b.offsetHeight > 0);
+        const topButton = hand === leftHand ? shown[0] : shown[shown.length - 1]; // (the right column is bottom up)
         const highest = hand === leftHand ? room.top : this.rightColumnHighest(frameW);
         return Math.max(highest, Math.min(this.buttonsBottom() - hand.offsetHeight, middle - topButton.offsetHeight / 2));
       }
@@ -2982,6 +3019,7 @@
           }
         }
         this.useLayoutChoices();
+        this.setGestureControls(saved.controls === 'gestures', false);
       }
 
       // The screen's orientation (not the window's: a window split with another app
@@ -3029,7 +3067,8 @@
           muted: this.sound.muted,
           // A replay plays at the gravity it was recorded with; keep the player's own
           gravity: this.replay ? this.replay.gravity : this.gravityLevel,
-          layout: this.layoutChoices
+          layout: this.layoutChoices,
+          controls: this.gestureControls ? 'gestures' : undefined
         });
       }
 
@@ -3373,12 +3412,75 @@
         bindTouch('btn-touch-fire', () => {
           if (this.state === 'PLAYING') this.fireBullet();
         });
+        this.bindGestures();
         bindTouch('btn-touch-hyperspace', () => {
           if (this.state === 'PLAYING') this.hyperspace();
         });
         bindTouch('btn-touch-pause', () => {
           if (this.state === 'PLAYING' || this.state === 'PAUSED') this.togglePause();
         }, null, true);
+      }
+
+      // Gesture controls: on the move pad, a thumb stick, the ship turns while a finger
+      // is left or right of the pad's middle, and thrusts while it's above it, from the
+      // moment it lands there or as it slides there (back to the middle, it stops), so
+      // Fire is always free. Both at once only on a real diagonal: within STICK_UP
+      // degrees of straight up it only thrusts, and beyond STICK_SIDE it only turns, so
+      // a thumb drifting a little doesn't do both; and it has to be further up
+      // (THRUST_SLIDE) to thrust than to the side to turn. A finger on the pad is followed until
+      // it lifts, wherever it goes.
+      bindGestures() {
+        const SLIDE = 12; // px from the pad's middle before a finger turns the ship
+        const THRUST_SLIDE = 20; // px above it before it thrusts (more, so it's not by mistake)
+        const STICK_UP = 30, STICK_SIDE = 45; // degrees from straight up: thrust only, turn only
+        const pad = (id, update) => {
+          const el = document.getElementById(id), fingers = new Map();
+          el.addEventListener('pointerdown', (e) => {
+            if (!this.gestureControls) return;
+            this.sound.ensureActive();
+            const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+            const f = { x, y, dx: e.clientX - x, dy: e.clientY - y };
+            fingers.set(e.pointerId, f);
+            try { el.setPointerCapture(e.pointerId); } catch (err) { /* (a finger already gone) */ }
+            update(el, [...fingers.values()], f);
+          });
+          el.addEventListener('pointermove', (e) => {
+            const f = fingers.get(e.pointerId);
+            if (!f) return;
+            f.dx = e.clientX - f.x; f.dy = e.clientY - f.y;
+            update(el, [...fingers.values()], f);
+          });
+          const lift = (e) => { if (fingers.delete(e.pointerId)) update(el, [...fingers.values()], null); };
+          el.addEventListener('pointerup', lift);
+          el.addEventListener('pointercancel', lift);
+          el.addEventListener('lostpointercapture', lift);
+        };
+        // (the latest finger to move on the pad steers)
+        let steering = null;
+        pad('btn-touch-turn', (el, fingers, moved) => {
+          if (moved) steering = moved;
+          if (!fingers.includes(steering)) steering = fingers[fingers.length - 1] || null;
+          const { dx, dy } = steering || { dx: 0, dy: 0 }, playing = !this.replay;
+          const fromUp = Math.atan2(Math.abs(dx), -dy) * 180 / Math.PI; // (0 straight up, 90 sideways, 180 down)
+          const turning = playing && fromUp > STICK_UP && Math.abs(dx) > SLIDE;
+          this.keys.left = turning && dx < 0;
+          this.keys.right = turning && dx > 0;
+          this.keys.thrust = playing && fromUp < STICK_SIDE && -dy > THRUST_SLIDE;
+          el.classList.toggle('turning-left', this.keys.left);
+          el.classList.toggle('turning-right', this.keys.right);
+          el.classList.toggle('thrusting', this.keys.thrust);
+        });
+      }
+
+      // Buttons, or gesture controls (see bindGestures())
+      setGestureControls(on, save = true) {
+        this.gestureControls = on;
+        this.keys.left = this.keys.right = this.keys.thrust = false;
+        document.getElementById('btn-touch-turn').classList.remove('turning-left', 'turning-right', 'thrusting');
+        document.getElementById('touch-controls').classList.toggle('gestures', on);
+        for (const status of document.querySelectorAll('[data-controls-status]')) status.textContent = on ? 'GESTURES' : 'BUTTONS';
+        if (save) this.persistSettings();
+        this.resize();
       }
 
       updateHighScoreDisplays() {

@@ -349,22 +349,26 @@
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       border-radius: 0.5rem; background-color: rgba(23, 23, 23, 0.8);
     }
-    .touch-btn:active { transform: scale(0.92); filter: brightness(1.4); }
+    /* (pressed: :active, which a touch doesn't set where its touchstart is cancelled, so
+       also .pressed, set by bindTouch()) */
+    .touch-btn:is(:active, .pressed) { transform: scale(0.92); filter: brightness(1.4); }
     /* Rotate, Thrust and Fire: round */
     .touch-btn.round {
       border-radius: 9999px; background-color: rgba(23, 23, 23, 0.9); border: 2px solid var(--gray-600);
       color: #ffffff; font-weight: 700; font-size: 1.125rem; line-height: 1.75rem;
       box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
     }
-    .touch-btn.round:active { border-color: #ffffff; }
+    .touch-btn.round:is(:active, .pressed) { border-color: #ffffff; }
     .touch-label { margin-top: -0.25rem; color: var(--gray-400); font-family: 'Press Start 2P', monospace; }
     #btn-touch-thrust { border-color: var(--green-600); color: var(--green-400); }
     #btn-touch-fire { border-color: var(--red-500); color: var(--red-400); font-size: 1.25rem; }
     #btn-touch-thrust .touch-label { color: var(--green-400); }
     #btn-touch-fire .touch-label { color: var(--red-400); }
-    #btn-touch-thrust:active, #btn-touch-fire:active { border-color: #ffffff; }
+    /* (pressed, they keep their colour, brighter) */
+    #btn-touch-thrust:is(:active, .pressed) { border-color: var(--green-400); }
+    #btn-touch-fire:is(:active, .pressed) { border-color: var(--red-400); }
     #btn-touch-hyperspace { border: 1px solid rgba(168, 85, 247, 0.6); color: var(--purple-300); line-height: 1.25; font-family: 'Press Start 2P', monospace; }
-    #btn-touch-hyperspace:active { border-color: var(--purple-400); }
+    #btn-touch-hyperspace:is(:active, .pressed) { border-color: var(--purple-400); }
     #btn-touch-pause { flex-direction: row; border: 1px solid var(--gray-700); color: var(--gray-400); font-size: 1.125rem; line-height: 1.75rem; font-weight: 700; }
     #btn-touch-left, #btn-touch-right, #btn-touch-thrust { width: 72px; height: 72px; }
     #btn-touch-fire { width: 80px; height: 80px; }
@@ -378,10 +382,13 @@
     #btn-touch-turn { display: none; }
     #touch-controls.gestures :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust) { display: none; }
     #touch-controls.gestures #btn-touch-turn { display: flex; touch-action: none; }
+    /* (held the whole time, so it doesn't shrink while pressed like a button: it lights up
+       the way it's working instead) */
+    #btn-touch-turn:active { transform: none; filter: none; }
     /* (its short side as long as Fire's) */
     #btn-touch-turn { width: 160px; height: 80px; }
     #touch-controls.sides #btn-touch-turn { width: 80px; }
-    .turn-arrows { display: flex; gap: 0.75rem; margin: 0.125rem 0 0.375rem; color: var(--gray-500); }
+    .turn-arrows { display: flex; align-items: center; gap: 0.5rem; margin: 0.125rem 0 0.375rem; color: var(--gray-500); } /* (◀ ▲ ▶: turn either side, thrust in the middle) */
     .turn-arrows svg { width: 10px; height: 12px; fill: currentColor; }
     #btn-touch-turn .turn-up { width: 12px; height: 10px; fill: var(--green-600); }
     #btn-touch-turn.turning-left .turn-left, #btn-touch-turn.turning-right .turn-right { color: #ffffff; }
@@ -425,6 +432,8 @@
     #touch-controls.two-row.aim #btn-touch-fire { grid-column: 2; grid-row: 1; }
     #touch-controls.two-row.aim #btn-touch-pause { grid-column: 1; grid-row: 2; }
     #touch-controls.two-row.aim #btn-touch-hyperspace { grid-column: 2; grid-row: 2; }
+    /* (Pause moved over next to Hyperspace, which is centred under a wider Fire: see placeButtons()) */
+    #touch-controls.two-row.aim #btn-touch-pause { translate: var(--pause-shift, 0px) var(--row-extra, 0px); }
     #aim-dial { position: fixed; z-index: 25; pointer-events: none; overflow: visible; }
     #aim-dial circle { fill: rgba(23, 23, 23, 0.35); stroke: var(--gray-600); stroke-width: 1.5; }
     #aim-dial .aim-pointer { stroke: #ffffff; stroke-width: 3; stroke-linecap: round; visibility: hidden; transform: rotate(var(--aim, 0rad)); }
@@ -441,9 +450,11 @@
     /* (--gap-x and --gap-y: more space between the buttons side by side and one above
        the other, where there's room for it; see resize()) */
     /* The round buttons stretch into pills wherever there's room for them (see resize()) */
-    #touch-controls.pill:not(.sides) :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust, #btn-touch-fire) { width: auto; aspect-ratio: var(--pill, 1.5); }
-    /* (at the sides they stretch downwards, so they take no width from the playfield) */
-    #touch-controls.pill.sides :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust, #btn-touch-fire, #btn-touch-turn) { height: auto; aspect-ratio: 1 / var(--pill, 1.5); }
+    #touch-controls.pill :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust, #btn-touch-fire) { width: auto; aspect-ratio: var(--pill, 1.5); }
+    /* (at the sides too, into the spare room beside the playfield: only where that leaves
+       it as big, see fitButtons(); the move pad, which needs room sideways, longer where
+       that fits too: --move-pill) */
+    #touch-controls.pill.sides:not(.aim) #btn-touch-turn { width: auto; aspect-ratio: var(--move-pill, var(--pill, 1.5)); }
     /* During a replay the ship's buttons do nothing (Pause still works) */
     body.replaying #touch-controls button:not(#btn-touch-pause) { opacity: 0.35; }
 
@@ -815,10 +826,10 @@
     <!-- Left Hand: Rotation & Hyperspace -->
     <div>
       <!-- (with gesture controls, in place of the rotate buttons: see bindGestures()) -->
-      <button id="btn-touch-turn" class="touch-btn round" aria-label="Move: hold or slide left or right to turn, up to thrust">
-        <svg class="turn-up" viewBox="0 0 12 10" aria-hidden="true"><path d="M1 9l5-8 5 8z"/></svg>
+      <button id="btn-touch-turn" class="touch-btn round" aria-label="Move: land in the middle to thrust; hold or slide left or right to turn">
         <span class="turn-arrows">
           <svg class="turn-left" viewBox="0 0 10 12" aria-hidden="true"><path d="M9 1L1 6l8 5z"/></svg>
+          <svg class="turn-up" viewBox="0 0 12 10" aria-hidden="true"><path d="M1 9l5-8 5 8z"/></svg>
           <svg class="turn-right" viewBox="0 0 10 12" aria-hidden="true"><path d="M1 1l8 5-8 5z"/></svg>
         </span>
         <span class="touch-label">MOVE</span>
@@ -1392,12 +1403,13 @@
     // explosion to play out and shots still in flight to land
     const GAME_OVER_DELAY = 3;
     const MENU_MIN_SCALE = 0.5; // a menu shrinks to fit the playfield down to this size, then scrolls instead
-    const UPRIGHT_GAIN = 1.05; // show the playfield upright when that makes its area this much bigger
+    const UPRIGHT_GAIN = 1.15; // show the playfield upright when that makes its area this much bigger
     const SMALL_GAIN = 1.1; // use the small touch buttons when that makes the playfield's area this much bigger
     const SIDES_LOSS = 0.95; // touch buttons go at the sides unless below makes the playfield's area bigger than this allows
     const QUICK_CLEAR = 24; // px between the quick settings buttons and the side column of touch buttons below them, so a tap doesn't hit the wrong one
     const QUICK_BESIDE = 8; // px between them side by side, as between the touch buttons; nearer than that, the column goes QUICK_CLEAR below them
-    const HANDS_APART = 24; // px at least between the two hands of touch buttons below the playfield (Hyperspace and Pause), so a tap doesn't hit the wrong one
+    const MOVE_LONGEST = 160, MOVE_SHORTEST = 1.5; // the move pad below the playfield: px across at most (the large one's), and at least this many times its height (see fitMoveAcross())
+    const HANDS_APART = 16; // px at least between the two hands of touch buttons below the playfield (Hyperspace and Pause), so a tap doesn't hit the wrong one
     // The player's layout choices (pause menu); 'auto' leaves them to resize()
     const BUTTON_SIZES = ['auto', 'large', 'small'];
     const VIEW_SHAPES = ['auto', 'tall', 'wide'];
@@ -2288,7 +2300,7 @@
         // now (the canvas text needs them too), then refit and redraw
         if (document.fonts) Promise.all(["10px 'Press Start 2P'", "10px 'Share Tech Mono'"].map((f) => document.fonts.load(f)))
           .catch(() => {}).then(() => this.resize());
-        window.addEventListener('resize', () => this.resize());
+        window.addEventListener('resize', () => { this.updateFullscreenAvailability(); this.resize(); });
         // The layout can also change without a window resize event (entering fullscreen
         // on some phones, a window in desktop mode, the footer reflowing). The
         // touch buttons' lift is measured, so lay out again whenever the page's or the
@@ -2518,21 +2530,28 @@
         ui.touch.style.transform = '';
         document.getElementById('quick-settings').style.transform = ''; // (at the page's corner while the layout is chosen: see placeQuickSettings())
         ui.touch.classList.remove('two-row', 'small', 'pill');
+        // (and the spacing and pills fitButtons() chose for the last size: the layout is
+        // chosen with the usual ones, whatever the window was before)
+        for (const property of ['--pill', '--move-pill', '--gap-x', '--gap-y', '--row-extra', '--pause-shift']) ui.touch.style.removeProperty(property);
         for (const el of [ui.leftHand, ui.rightHand]) el.style.left = el.style.top = '';
 
         const chosen = this.chooseLayout();
         let fit = this.fitButtons(chosen);
         // With the buttons at the sides and the quick settings in a column, see whether a
-        // row of them would let the right side column have longer pills or more space
-        // between its buttons (it has more height below a row); if so, the row
+        // row of them would let the side columns have longer pills or more space between
+        // their buttons (the right one has more height below a row); if so, the row. The
+        // row too where it's no worse and their column would be out at the page's edge,
+        // right beside the side column of buttons (see quickOutside()): tidier.
         if (fit.ok && this.atSides && !this.quickRow) {
           const quick = document.getElementById('quick-settings');
-          const look = () => [parseFloat(ui.touch.style.getPropertyValue('--pill')) || 1, this.buttonGap.y];
-          const inColumn = look();
+          const look = () => [parseFloat(ui.touch.style.getPropertyValue('--move-pill')) || 1,
+            parseFloat(ui.touch.style.getPropertyValue('--pill')) || 1, this.buttonGap.y];
+          const inColumn = look(), beside = this.quickOutside(fit.w);
           quick.classList.add('row');
           this.quickRow = true;
           const rowFit = this.fitButtons(chosen), inRow = look();
-          if (inRow[0] > inColumn[0] || (inRow[0] === inColumn[0] && inRow[1] > inColumn[1])) fit = rowFit;
+          const order = inRow.map((v, i) => Math.sign(v - inColumn[i])).find((d) => d !== 0) || 0;
+          if (order > 0 || (order === 0 && beside)) fit = rowFit;
           else {
             quick.classList.remove('row');
             this.quickRow = false;
@@ -2690,6 +2709,20 @@
         return { w: w + 2 * OUTLINE, h: h + 2 * OUTLINE, byWidth, ok: roomW > 0 && roomH > 0 };
       }
 
+      // The move pad below the playfield takes the room across there is for it, first
+      // (before Fire's pill): the large one gives way to fit (no shorter than
+      // MOVE_SHORTEST times its height), and the small one grows into spare room, up to
+      // the large one's length (MOVE_LONGEST). Not at the sides, or as the aim dial's place.
+      fitMoveAcross() {
+        const { touch, leftHand, rightHand } = this.ui, move = document.getElementById('btn-touch-turn');
+        move.style.width = '';
+        if (!this.gestureControls || this.aimControls || touch.classList.contains('sides')) return;
+        const st = getComputedStyle(touch);
+        const room = touch.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
+        const width = Math.min(MOVE_LONGEST, move.offsetWidth + room + 1 - (leftHand.offsetWidth + rightHand.offsetWidth + HANDS_APART));
+        if (width >= MOVE_SHORTEST * move.offsetHeight && width !== move.offsetWidth) move.style.width = `${Math.floor(width)}px`;
+      }
+
       // Whether the touch buttons below the playfield fit across the page: both hands
       // inside the bar's side padding, with room between them. (Not just the bar's own
       // overflow: buttons spilling into its padding don't count as overflow, so a row too
@@ -2701,15 +2734,26 @@
         return leftHand.offsetWidth + rightHand.offsetWidth + HANDS_APART <= room + 1;
       }
 
+      // The middle, across, of the play area inside <main>'s side padding, where the
+      // playfield is centered
+      playMiddle() {
+        const { main } = this.ui, room = main.getBoundingClientRect(), st = getComputedStyle(main);
+        const left = room.left + parseFloat(st.paddingLeft), right = room.right - parseFloat(st.paddingRight);
+        return (left + right) / 2;
+      }
+
       // Lays the page out with the touch buttons below the playfield, or in a column at
       // each side of it. <main>'s side padding makes room for the columns.
       setSides(on, small = this.buttonSize === 'small') {
         const { main, touch, leftHand, rightHand } = this.ui;
         touch.classList.toggle('sides', on);
         touch.classList.toggle('small', small);
+        if (on) document.getElementById('btn-touch-turn').style.width = ''; // (see fitMoveAcross())
         document.body.classList.toggle('sides', on);
-        const room = on ? Math.max(leftHand.offsetWidth, rightHand.offsetWidth) + 8 : 0;
-        main.style.paddingLeft = main.style.paddingRight = room ? `${room}px` : '';
+        // (each side as wide as its column: the playfield is off the middle where one is
+        // wider, as with a long move pad and a round Fire)
+        main.style.paddingLeft = on ? `${leftHand.offsetWidth + 8}px` : '';
+        main.style.paddingRight = on ? `${rightHand.offsetWidth + 8}px` : '';
       }
 
       // The lowest a side column may reach: the bottom of the play area, but above a
@@ -2730,19 +2774,20 @@
       }
 
       // Where a side column goes across, next to a playfield frameW wide (its outline
-      // included; the playfield is centered in the play area): 8 px from its outline, and
-      // then out a quarter of the way from there to the page's edge, into the spare room,
-      // though no nearer the edge than 8 px. Both columns go out the same, and not so far
-      // that the right one comes within QUICK_BESIDE of the quick settings buttons where
-      // they're outside it (see quickOutside()).
+      // included; the playfield is centered in the play area): 8 px from its outline,
+      // and then out a quarter of the spare room between it and the page's edge, so it's
+      // near the playfield but not at the edge. On the right, not within QUICK_BESIDE of
+      // the quick settings buttons where they're outside it (see quickOutside()).
       sideColumnLeft(hand, frameW) {
-        const { main, leftHand, rightHand } = this.ui;
-        const room = main.getBoundingClientRect(), middle = room.left + room.width / 2;
-        const pageW = document.documentElement.clientWidth, frameRight = middle + frameW / 2;
-        const toEdge = Math.min(middle - frameW / 2, pageW - frameRight);
-        let out = Math.max(0, Math.min(toEdge / 4, toEdge - 16 - Math.max(leftHand.offsetWidth, rightHand.offsetWidth)));
-        if (this.quickOutside(frameW)) out = Math.min(out, this.quickOutsideLeft() - QUICK_BESIDE - rightHand.offsetWidth - (frameRight + 8));
-        return Math.round(hand === leftHand ? middle - frameW / 2 - 8 - out - hand.offsetWidth : frameRight + 8 + out);
+        const { leftHand } = this.ui, middle = this.playMiddle(), w = hand.offsetWidth;
+        if (hand === leftHand) {
+          const beside = middle - frameW / 2 - 8 - w;
+          return Math.round(beside - Math.max(0, beside) / 4);
+        }
+        const beside = middle + frameW / 2 + 8;
+        let x = beside + Math.max(0, document.documentElement.clientWidth - beside - w) / 4;
+        if (this.quickOutside(frameW)) x = Math.min(x, this.quickOutsideLeft() - QUICK_BESIDE - w);
+        return Math.round(Math.max(beside, x));
       }
 
       // The quick settings buttons' column at the page's right edge (where it is while the
@@ -2757,7 +2802,7 @@
       // beside the playfield, between it and that column, or above it.
       quickOutside(frameW) {
         const { main, rightHand } = this.ui, room = main.getBoundingClientRect();
-        return !this.quickRow && room.left + room.width / 2 + frameW / 2 + 8 + rightHand.offsetWidth + QUICK_BESIDE <= this.quickOutsideLeft();
+        return !this.quickRow && this.playMiddle() + frameW / 2 + 8 + rightHand.offsetWidth + QUICK_BESIDE <= this.quickOutsideLeft();
       }
 
       // The highest the right side column may start, next to a playfield frameW wide (its
@@ -2772,7 +2817,7 @@
         if (this.quickOutside(frameW)) return room.top;
         const columnLeft = this.sideColumnLeft(rightHand, frameW), columnRight = columnLeft + rightHand.offsetWidth;
         if (!this.quickRow) {
-          const quickRight = room.left + room.width / 2 + frameW / 2 + 8 + quick.width;
+          const quickRight = this.playMiddle() + frameW / 2 + 8 + quick.width;
           return columnLeft < quickRight + QUICK_BESIDE ? Math.max(room.top, Math.max(quick.top, room.top) + quick.height + QUICK_CLEAR) : room.top;
         }
         return columnRight + QUICK_BESIDE > quick.left ? Math.max(room.top, quick.bottom + QUICK_CLEAR) : room.top;
@@ -2822,6 +2867,8 @@
         const atSidesFit = (aspect, small) => {
           this.setSides(true, small);
           for (const quickRow of [false, true]) {
+            // (the class and the flag both: the side columns' measurements go by the flag)
+            this.quickRow = quickRow;
             quick.classList.toggle('row', quickRow);
             const f = withFooter(() => { const f = this.fitFrame(aspect); return f.ok && this.sidesFit(f.w) ? f : null; });
             if (f) return { ...f, small, quickRow };
@@ -2846,7 +2893,8 @@
             // Below: on one row for a 4:3 playfield, or two when one is too wide for the
             // screen (and always two for an upright one); not at all if even two are
             touch.classList.toggle('two-row', twoRows);
-            if (!this.buttonsFitAcross()) touch.classList.add('two-row');
+            this.fitMoveAcross();
+            if (!this.buttonsFitAcross()) { touch.classList.add('two-row'); this.fitMoveAcross(); }
             const belowRows = touch.classList.contains('two-row');
             const below = this.buttonsFitAcross() ? { ...withFooter(() => this.fitFrame(aspect)), small, sides: false, belowRows } : null;
             touch.classList.remove('two-row');
@@ -2873,7 +2921,9 @@
         const wide = bestLayout(this.width / this.height, false);
 
         // The playfield is shown upright (3:4) when that makes it bigger by area (by
-        // UPRIGHT_GAIN) than 4:3, as on a phone held in portrait. See viewW. The player
+        // UPRIGHT_GAIN) than 4:3, as on a phone held in portrait (not on the unfolded
+        // screen in portrait, where it gains only 10%: there 4:3 with the buttons below,
+        // the move pad at its full length). See viewW. The player
         // can choose the shape instead (Shape in the pause menu), and the button size
         // (Buttons: Large never uses the small ones; Small always does, and never the
         // big ones).
@@ -2907,6 +2957,13 @@
         // (whether a change to the buttons left the playfield as big as it was)
         const sameSize = (f, fit) => f.w >= fit.w - 0.5 && f.h >= fit.h - 0.5;
 
+        // (round to begin with, whatever an earlier try left: pills at the sides take
+        // width from the playfield)
+        touch.classList.remove('pill');
+        for (const property of ['--pill', '--move-pill']) touch.style.removeProperty(property);
+        if (atSides) this.setSides(true, this.smallButtons);
+        this.fitMoveAcross();
+
         // Touch buttons below a 4:3 playfield: Hyperspace and Pause go on a second row
         // (under the rotate and thrust/fire buttons) only if that doesn't make the
         // playfield smaller. The playfield may move up to make room.
@@ -2920,6 +2977,7 @@
             touch.classList.add('two-row');
             fit = this.fitFrame(aspect);
           }
+          this.fitMoveAcross(); // (as wide as fits in the rows chosen)
         }
         // The round buttons stretch into pills (easier to hit) wherever there's room for
         // them: below the playfield, sideways, when it stays the same size and the buttons
@@ -2927,19 +2985,36 @@
         // play area's height (they grow down from the playfield's middle, and up where there's no more
         // room below). The longest that fits, up to half again as long as wide.
         touch.style.removeProperty('--pill');
+        touch.style.removeProperty('--move-pill');
         for (const property of ['--gap-x', '--gap-y', '--row-extra']) touch.style.removeProperty(property);
         if (!fit.ok) return fit;
-        const setPills = (shape) => {
+        const setPills = (shape, move = shape) => {
           touch.classList.toggle('pill', !!shape);
           if (shape) touch.style.setProperty('--pill', shape);
+          if (shape) touch.style.setProperty('--move-pill', move);
           if (atSides) this.setSides(true, this.smallButtons); // (the side areas' width follows the buttons)
         };
-        let pills = false;
-        for (const shape of [1.5, 1.4, 1.3, 1.2, 1.1]) {
-          setPills(shape);
+        const moveFirst = atSides && this.gestureControls && !this.aimControls;
+        const tryPills = (shape, move) => {
+          setPills(shape, move);
           const pill = this.fitFrame(aspect);
           const fits = atSides ? this.sidesFit(pill.w) : this.buttonsFitAcross();
-          if (sameSize(pill, fit) && fits) { fit = pill; pills = true; break; }
+          if (sameSize(pill, fit) && fits) { fit = pill; return true; }
+          return false;
+        };
+        let pills = false;
+        if (moveFirst) {
+          // At the sides the move pad, which needs room sideways, comes first: the
+          // longest that fits, up to its full length (as below the playfield), with the
+          // others round; then they get what's left (below the playfield it's long already)
+          for (let move = 2; move >= 1.1 - 1e-9 && !pills; move = Math.round((move - 0.1) * 10) / 10) {
+            if (!tryPills(1, move)) continue;
+            pills = true;
+            const others = [1.5, 1.4, 1.3, 1.2, 1.1].filter((shape) => shape <= move);
+            if (!others.some((shape) => tryPills(shape, move))) setPills(1, move); // (round, as it fitted)
+          }
+        } else {
+          for (const shape of [1.5, 1.4, 1.3, 1.2, 1.1]) if (tryPills(shape, shape)) { pills = true; break; }
         }
         if (!pills) setPills(null);
         // Last, and least: a little more space between the buttons (so a thumb is less
@@ -2998,7 +3073,15 @@
         // by width it doesn't reach the bottom of its area, so lift the buttons up to it
         // (the playfield itself stays where it is; the spare space ends up below them)
         if (!this.atSides) {
-          const gap = touch.getBoundingClientRect().top - frame.getBoundingClientRect().bottom - OUTLINE - 8;
+          const below = frame.getBoundingClientRect().bottom + OUTLINE + 8;
+          let gap = touch.getBoundingClientRect().top - below;
+          // (with the aim dial, only so far that the dial, which reaches higher than the
+          // buttons, stays below the playfield too, as far as the buttons can go down:
+          // see placeDial())
+          if (this.aimControls) {
+            const pad = document.getElementById('btn-touch-turn').getBoundingClientRect();
+            gap = Math.min(gap, pad.top + pad.height / 2 - AIM_SHIFT - pad.width * AIM_DIAL / 2 - below);
+          }
           if (gap > 0) touch.style.transform = `translateY(${-gap}px)`;
           // In two rows, the second (Hyperspace, Pause) moves down into that spare space,
           // up to 8 px, for more space between the rows (the first row and the playfield
@@ -3007,6 +3090,14 @@
             const extra = Math.min(8, Math.max(0, Math.floor(gap / 2) * 2));
             touch.style.setProperty('--row-extra', `${extra}px`);
             this.buttonGap.y += extra;
+            // (with the aim dial, Pause is under nothing, left of Hyperspace: it moves over
+            // to the usual space from it)
+            touch.style.removeProperty('--pause-shift');
+            if (this.aimControls) {
+              const pause = document.getElementById('btn-touch-pause').getBoundingClientRect();
+              const shift = document.getElementById('btn-touch-hyperspace').getBoundingClientRect().left - pause.right - this.buttonGap.x;
+              if (shift > 0) touch.style.setProperty('--pause-shift', `${shift}px`);
+            }
           }
           return;
         }
@@ -3056,10 +3147,19 @@
       // Keep it while the API itself is fullscreen so the button can still exit.
       // (In the installed app on some phones Android leaves a strip by the camera
       // black; browser fullscreen doesn't cover it there either, so it isn't offered.)
+      // But in desktop mode (a Googlebook, or a phone's desktop mode) the app opens in a
+      // window though it says it's fullscreen: there the button is offered.
       canToggleFullscreen() {
         if (!document.fullscreenEnabled) return false;
         if (document.fullscreenElement) return true;
-        return !(this.fullscreenAppQuery && this.fullscreenAppQuery.matches);
+        return !(this.fullscreenAppQuery && this.fullscreenAppQuery.matches) || this.appInWindow();
+      }
+
+      // A "fullscreen" app in a window: well short of the screen (beyond a strip by the
+      // camera), or only as big as the room beside a taskbar (maximized)
+      appInWindow() {
+        const short = (window, whole, room) => window < whole * 0.9 || (window <= room && room < whole);
+        return short(outerWidth, screen.width, screen.availWidth) || short(outerHeight, screen.height, screen.availHeight);
       }
 
       updateFullscreenAvailability() {
@@ -3478,13 +3578,17 @@
         const bindTouch = (id, onDown, onUp, duringReplay = false) => {
           const el = document.getElementById(id);
           if (!el) return;
+          // (.pressed shows it pressed while a finger or the mouse button is down on it:
+          // cancelling the touchstart keeps the browser from setting :active)
           const handleDown = (e) => {
             e.preventDefault();
+            el.classList.add('pressed');
             this.sound.ensureActive();
             if (!this.replay || duringReplay) onDown();
           };
           const handleUp = (e) => {
             e.preventDefault();
+            if (!e.targetTouches?.length) el.classList.remove('pressed');
             if (onUp && !this.replay) onUp();
           };
           el.addEventListener('touchstart', handleDown, { passive: false });
@@ -3510,14 +3614,12 @@
         }, null, true);
       }
 
-      // Gesture controls: on the move pad, a thumb stick, the ship turns while a finger
-      // is left or right of the pad's middle, and thrusts while it's above it, from the
-      // moment it lands there or as it slides there (back to the middle, it stops), so
-      // Fire is always free. Both at once only on a real diagonal: within STICK_UP
-      // degrees of straight up it only thrusts, and beyond STICK_SIDE it only turns, so
-      // a thumb drifting a little doesn't do both; and it has to be further up
-      // (THRUST_SLIDE) to thrust than to the side to turn. A finger on the pad is followed until
-      // it lifts, wherever it goes.
+      // Gesture controls: on the move pad the ship turns while a finger is left or right
+      // of the pad's middle part (MIDDLE of its width), from the moment it lands there or
+      // as it slides there (back to the middle, it stops), so Fire is always free. A
+      // finger that lands in the middle part thrusts, and keeps thrusting until it lifts,
+      // turning too as it slides to either side; one that lands to the side only turns.
+      // A finger on the pad is followed until it lifts, wherever it goes.
       // The aim dial (Settings: Controls: Aim) is round: a finger on its ring (or beyond)
       // points the way the ship should face, all the way round, and the ship turns the
       // short way round to face it, at its usual speed, and stops there (see
@@ -3528,16 +3630,14 @@
       // px beyond its edge, though not on a button) counts as on it. It's followed until it
       // lifts, wherever it goes.
       bindGestures() {
-        const SLIDE = 12; // px from the pad's middle before a finger turns the ship
-        const THRUST_SLIDE = 20; // px above it before it thrusts (more, so it's not by mistake)
-        const STICK_UP = 30, STICK_SIDE = 45; // degrees from straight up: thrust only, turn only
+        const MIDDLE = 1 / 3; // the pad's middle part, across: landing there thrusts; either side of it turns
         const pad = (id, update) => {
           const el = document.getElementById(id), fingers = new Map();
           el.addEventListener('pointerdown', (e) => {
             if (!this.gestureControls || this.aimControls) return;
             this.sound.ensureActive();
             const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-            const f = { x, y, dx: e.clientX - x, dy: e.clientY - y };
+            const f = { x, y, dx: e.clientX - x, dy: e.clientY - y, middle: Math.max(12, el.offsetWidth * MIDDLE / 2) };
             fingers.set(e.pointerId, f);
             try { el.setPointerCapture(e.pointerId); } catch (err) { /* (a finger already gone) */ }
             update(el, [...fingers.values()], f);
@@ -3558,12 +3658,15 @@
         pad('btn-touch-turn', (el, fingers, moved) => {
           if (moved) steering = moved;
           if (!fingers.includes(steering)) steering = fingers[fingers.length - 1] || null;
-          const { dx, dy } = steering || { dx: 0, dy: 0 }, playing = !this.replay;
-          const fromUp = Math.atan2(Math.abs(dx), -dy) * 180 / Math.PI; // (0 straight up, 90 sideways, 180 down)
-          const turning = playing && fromUp > STICK_UP && Math.abs(dx) > SLIDE;
+          const playing = !this.replay, dx = steering ? steering.dx : 0;
+          const turning = playing && !!steering && Math.abs(dx) > steering.middle;
+          // (as with the aim dial, a finger that lands in the middle thrusts until it
+          // lifts, turning too as it slides to either side; one that lands to the side
+          // only turns: no thrust coming out of a turn)
+          if (steering && steering.thrust === undefined) steering.thrust = !turning;
           this.keys.left = turning && dx < 0;
           this.keys.right = turning && dx > 0;
-          this.keys.thrust = playing && fromUp < STICK_SIDE && -dy > THRUST_SLIDE;
+          this.keys.thrust = playing && !!steering?.thrust;
           el.classList.toggle('turning-left', this.keys.left);
           el.classList.toggle('turning-right', this.keys.right);
           el.classList.toggle('thrusting', this.keys.thrust);
@@ -5143,7 +5246,7 @@
           return [
             'SCREEN AND WINDOW',
             row('screen', `${screen.width}x${screen.height} CSS px, ${devicePixelRatio} screen px each (available ${screen.availWidth}x${screen.availHeight})`),
-            row('mode', `${modes.join(', ') || '?'}${document.fullscreenElement ? ', fullscreen' : ''}`),
+            row('mode', `${modes.join(', ') || '?'}${modes[0] === 'fullscreen' && g && g.appInWindow() ? ' (in a window)' : ''}${document.fullscreenElement ? ', fullscreen' : ''}`),
             row('browser window', `${outerWidth}x${outerHeight} at ${screenX},${screenY}`),
             row('page', `${innerWidth}x${innerHeight} (scrolls to ${document.documentElement.scrollWidth}x${document.documentElement.scrollHeight}), zoom ${window.visualViewport ? visualViewport.scale.toFixed(2) : '?'}`),
             row('CSS heights', `100dvh ${cssHeight('100dvh')}, 100vh ${cssHeight('100vh')}`),

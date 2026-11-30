@@ -1,6 +1,6 @@
 // Gesture controls (Settings: Controls), driven with real touches from the browser:
-// on the move pad (a thumb stick) a finger left or right of its middle turns and above
-// it thrusts, landing there or sliding there; back to the middle, or lifting, stops;
+// on the move pad (a thumb stick) a finger landing in its middle third thrusts until it
+// lifts, and one left or right of the middle turns, landing there or sliding there;
 // Fire just fires, always free for the other thumb. Then the aim dial.
 export default async function ({ send, ev, base, sleep }) {
   const out = [];
@@ -22,154 +22,192 @@ export default async function ({ send, ev, base, sleep }) {
   await ev(`(() => { const g = ${g}; g.startGame(); g.ship.invulnerable = 1e9; g.asteroids = []; })()`);
   await sleep(300);
   const middle = (id) => ev(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  const keys = () => ev(`(() => { const k = ${g}.keys; return { left: k.left, right: k.right, thrust: k.thrust, bullets: ${g}.bullets.length }; })()`);
+  const keys = () => ev(`(() => { const k = ${g}.keys; return { left: k.left, right: k.right, thrust: k.thrust, bullets: ${g}.shots || 0 }; })()`);
   const touch = async (type, points) => { await send('Input.dispatchTouchEvent', { type, touchPoints: points }); await sleep(60); };
 
-  // The move pad
+  // The move pad: a finger landing in its middle thrusts until it lifts, turning too as it
+  // slides to either side; one landing to either side only turns, wherever it slides
   const turn = await middle('btn-touch-turn');
+  const pad = await ev(`(() => { const r = document.getElementById('btn-touch-turn').getBoundingClientRect(); return { w: r.width, h: r.height }; })()`);
+  const side = pad.w * 0.35; // (the middle third is pad.w / 6 either side of the middle)
+  const has = (id, name) => ev(`document.getElementById('${id}').classList.contains('${name}')`);
+  const only = (k, ...want) => ['left', 'right', 'thrust'].every((key) => k[key] === want.includes(key));
   await touch('touchStart', [{ x: turn.x, y: turn.y, id: 1 }]);
   let k = await keys();
-  ok('move pad: a finger landing in its middle does nothing', !k.left && !k.right && !k.thrust, JSON.stringify(k));
-  await touch('touchMove', [{ x: turn.x - 30, y: turn.y, id: 1 }]);
+  ok('move pad: a finger landing in its middle thrusts (and the pad shows it), without turning', only(k, 'thrust')
+    && (await has('btn-touch-turn', 'thrusting')), JSON.stringify(k));
+  await touch('touchMove', [{ x: turn.x - side, y: turn.y, id: 1 }]);
   k = await keys();
-  ok('move pad: slid left, the ship turns left (and the pad shows it)', k.left && !k.right
-    && (await ev(`document.getElementById('btn-touch-turn').classList.contains('turning-left')`)), JSON.stringify(k));
-  await touch('touchMove', [{ x: turn.x + 40, y: turn.y + 20, id: 1 }]);
+  ok('move pad: slid left, the ship turns left (and the pad shows it), still thrusting', only(k, 'left', 'thrust')
+    && (await has('btn-touch-turn', 'turning-left')), JSON.stringify(k));
+  await touch('touchMove', [{ x: turn.x + side, y: turn.y + 20, id: 1 }]);
   k = await keys();
-  ok('move pad: slid right of the middle, it turns right', !k.left && k.right, JSON.stringify(k));
-  await touch('touchMove', [{ x: turn.x + 5, y: turn.y, id: 1 }]);
+  ok('move pad: slid right of the middle, it turns right, still thrusting', only(k, 'right', 'thrust'), JSON.stringify(k));
+  await touch('touchMove', [{ x: turn.x + 5, y: turn.y - 20, id: 1 }]);
   k = await keys();
-  ok('move pad: back to the middle, it stops', !k.left && !k.right, JSON.stringify(k));
+  ok('move pad: back to the middle, it stops turning, still thrusting', only(k, 'thrust'), JSON.stringify(k));
   await touch('touchMove', [{ x: turn.x - 200, y: turn.y - 100, id: 1 }]);
   k = await keys();
-  ok('move pad: followed off the pad', k.left, JSON.stringify(k));
+  ok('move pad: followed off the pad', only(k, 'left', 'thrust'), JSON.stringify(k));
   await touch('touchEnd', []);
   k = await keys();
-  ok('move pad: lifted, it stops', !k.left && !k.right, JSON.stringify(k));
+  ok('move pad: lifted, it stops', only(k), JSON.stringify(k));
 
-  // Landing off the middle acts at once: left, right or up
-  const pad = await ev(`(() => { const r = document.getElementById('btn-touch-turn').getBoundingClientRect(); return { w: r.width, h: r.height }; })()`);
-  for (const [where, x, y, want] of [['left part', turn.x - pad.w / 2 + 12, turn.y, 'left'], ['right part', turn.x + pad.w / 2 - 12, turn.y, 'right'],
-    ['top', turn.x, turn.y - pad.h / 2 + 8, 'thrust']]) {
-    await touch('touchStart', [{ x, y, id: 7 }]);
+  for (const [where, x, want] of [['left part', turn.x - side, 'left'], ['right part', turn.x + side, 'right']]) {
+    await touch('touchStart', [{ x, y: turn.y, id: 7 }]);
     k = await keys();
-    ok(`move pad: a finger landing on its ${where} ${want === 'thrust' ? 'thrusts' : `turns ${want}`} at once, and only that`,
-      k[want] && ['left', 'right', 'thrust'].every((key) => key === want || !k[key]), JSON.stringify(k));
+    ok(`move pad: a finger landing on its ${where} turns ${want} at once, and only that`, only(k, want), JSON.stringify(k));
+    await touch('touchEnd', []);
+  }
+  await touch('touchStart', [{ x: turn.x - side, y: turn.y, id: 2 }]);
+  await touch('touchMove', [{ x: turn.x, y: turn.y, id: 2 }]);
+  k = await keys();
+  ok('move pad: landed to the left and slid to the middle, it stops, without thrust', only(k), JSON.stringify(k));
+  await touch('touchMove', [{ x: turn.x + side, y: turn.y, id: 2 }]);
+  k = await keys();
+  ok('move pad: and on to the right, it turns right, still without thrust', only(k, 'right'), JSON.stringify(k));
+  await touch('touchEnd', []);
+  k = await keys();
+  ok('move pad: lifted, it stops turning', only(k), JSON.stringify(k));
+
+  // Fire just fires, as a finger lands, while the other thumb steers
+  // (counting the shots: a bullet can hit a rock of the next wave and be gone)
+  await ev(`(() => { const g = ${g}, fire = g.fireBullet.bind(g); g.bullets = []; g.shots = 0;
+    g.fireBullet = () => { const n = g.bullets.length; fire(); g.shots += g.bullets.length - n; }; })()`);
+  const fire = await middle('btn-touch-fire');
+  const steer = { x: turn.x + side, y: turn.y, id: 4 };
+  await touch('touchStart', [{ x: turn.x, y: turn.y, id: 4 }]);
+  await touch('touchMove', [steer]);
+  await touch('touchStart', [steer, { x: fire.x, y: fire.y, id: 5 }]);
+  k = await keys();
+  ok('Fire fires as a finger lands, while the move pad turns right and thrusts', k.bullets === 1 && only(k, 'right', 'thrust'), JSON.stringify(k));
+  await touch('touchMove', [steer, { x: fire.x, y: fire.y - 40, id: 5 }]);
+  k = await keys();
+  ok('Fire: slid, it only fired (no thrust or turn change from it)', k.bullets === 1 && only(k, 'right', 'thrust'), JSON.stringify(k));
+  await touch('touchMove', [steer]); // (Fire's finger lifted: a touchEnd lifts them all)
+  await touch('touchStart', [steer, { x: fire.x, y: fire.y, id: 6 }]);
+  k = await keys();
+  ok('Fire: tapped again, it fires again, still steering', k.bullets === 2 && only(k, 'right', 'thrust'), JSON.stringify(k));
+  await touch('touchEnd', []);
+
+  // The aim dial: Settings: Controls again. A big ring over the move pad's place; a finger
+  // on the ring points the way to face, and the ship turns the short way round at its
+  // usual speed and stops there; in the middle it keeps the last aim. A finger landing in
+  // the inner circle thrusts until it lifts, wherever it slides. (this.aim is the way in
+  // the world, a quarter turn back from the screen's when the playfield is drawn upright.)
+  await ev(`document.getElementById('btn-settings-controls').click()`);
+  const place = await ev(`(() => { const r = document.getElementById('btn-touch-turn').getBoundingClientRect(); return { w: r.width, h: r.height }; })()`);
+  ok('Settings: Controls goes on to the aim dial, round, and says so', (await ev(`${g}.controls`)) === 'aim' && Math.abs(place.w - place.h) < 1
+    && (await ev(`document.querySelector('[data-controls-status]').textContent`)) === 'AIM'
+    && (await ev(`JSON.parse(localStorage.getItem('asteroids_settings')).controls`)) === 'aim'
+    && !(await ev(`document.getElementById('aim-dial').classList.contains('hidden')`)), JSON.stringify(place));
+  const at = await ev(`${g}.dial`);
+  const quarter = (await ev(`${g}.rotated`)) ? Math.PI / 2 : 0;
+  ok('aim dial: bigger than the move pad\'s place (2.25 times across)', Math.abs(2 * at.r - 2.25 * place.w) < 1, JSON.stringify(at));
+  const world = (screen) => screen - quarter;
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const aim = () => ev(`${g}.aim`);
+  const near = (a, b, tol = 0.02) => a !== null && Math.abs(wrap(a - b)) < tol;
+  const facing = () => ev(`${g}.ship.angle`);
+  const ring = (screen, r = at.r * 0.6) => ({ x: at.x + r * Math.cos(screen), y: at.y + r * Math.sin(screen) });
+  const pointer = async () => parseFloat(await ev(`document.getElementById('aim-dial').style.getPropertyValue('--aim')`));
+  await ev(`(() => { const g = ${g}; g.ship.angle = ${world(-Math.PI / 2)}; g.ship.vx = g.ship.vy = 0; })()`);
+
+  await touch('touchStart', [{ x: at.x, y: at.y, id: 8 }]);
+  k = await keys();
+  ok('aim dial: a finger landing in the middle thrusts (and the dial shows it), without aiming or turning', only(k, 'thrust')
+    && (await aim()) === null && (await has('aim-dial', 'thrusting')) && !(await has('aim-dial', 'aiming')), JSON.stringify(k));
+  let p = ring(0);
+  await touch('touchMove', [{ ...p, id: 8 }]);
+  k = await keys();
+  let a = await aim();
+  ok('aim dial: slid out to the right (the ship facing up), it aims right and turns right, still thrusting', only(k, 'right', 'thrust')
+    && near(a, world(0)) && (await has('aim-dial', 'aiming')) && near(await pointer(), Math.PI / 2), `${a} ${JSON.stringify(k)}`);
+  await sleep(700);
+  k = await keys();
+  let f = await facing();
+  ok('aim dial: it stops when it faces right, still thrusting', only(k, 'thrust') && near(f, world(0), 0.1), `${f.toFixed(3)} ${JSON.stringify(k)}`);
+  await sleep(300);
+  ok('aim dial: and stays there', Math.abs((await facing()) - f) < 1e-9);
+  await touch('touchMove', [{ x: at.x + 3, y: at.y + 3, id: 8 }]);
+  k = await keys();
+  ok('aim dial: slid back into the middle, it keeps that aim, still thrusting', only(k, 'thrust') && near(await aim(), world(0)), JSON.stringify(k));
+  await touch('touchEnd', []);
+  k = await keys();
+  ok('aim dial: lifted, it stops', only(k) && (await aim()) === null && !(await has('aim-dial', 'aiming')) && !(await has('aim-dial', 'thrusting')), JSON.stringify(k));
+
+  p = ring(-Math.PI / 2);
+  await touch('touchStart', [{ ...p, id: 8 }]);
+  k = await keys();
+  ok('aim dial: a finger landing on the ring, up, aims that way without thrust, turning left (the short way)', only(k, 'left')
+    && near(await aim(), world(-Math.PI / 2)), JSON.stringify(k));
+  await sleep(700);
+  f = await facing();
+  ok('aim dial: it faces up, without thrust', near(f, world(-Math.PI / 2), 0.1) && only(await keys()), f.toFixed(3));
+  p = { x: at.x - 0.15 * at.r, y: at.y + 0.6 * at.r };
+  await touch('touchMove', [{ ...p, id: 8 }]);
+  k = await keys();
+  ok('aim dial: slid round to down and a little left, it turns left (the short way)', only(k, 'left'), JSON.stringify(k));
+  await touch('touchMove', [{ x: at.x - 150, y: at.y - 200, id: 8 }]);
+  k = await keys();
+  a = await aim();
+  ok('aim dial: followed off the dial, it still aims (up and left), still without thrust', !k.thrust && near(a, world(Math.atan2(-200, -150))), `${a} ${JSON.stringify(k)}`);
+  await touch('touchEnd', []);
+
+  // The inner circle is a third of the way out
+  for (const [out, thrusts] of [[at.r / 3 - 4, true], [at.r / 3 + 6, false]]) {
+    p = ring(-Math.PI / 2, out);
+    await touch('touchStart', [{ ...p, id: 9 }]);
+    k = await keys();
+    a = await aim();
+    ok(`aim dial: landing ${Math.round(out)} px out (the inner circle is ${Math.round(at.r / 3)}), it ${thrusts ? 'thrusts without aiming' : 'aims without thrust'}`,
+      thrusts ? k.thrust && a === null : !k.thrust && a !== null, `${a} ${JSON.stringify(k)}`);
     await touch('touchEnd', []);
   }
 
-  // The move pad thrusts while slid up, and turns too slid up and to one side
-  await touch('touchStart', [{ x: turn.x, y: turn.y, id: 2 }]);
-  await touch('touchMove', [{ x: turn.x + 3, y: turn.y - 30, id: 2 }]);
+  // A little way off its edge counts, further out doesn't; nor does a button
+  const offEdge = (out) => ev(`(() => {
+    for (let i = 0; i < 16; i++) {
+      const t = i / 16 * 2 * Math.PI, x = ${at.x} + ${out} * Math.cos(t), y = ${at.y} + ${out} * Math.sin(t);
+      if (x < 2 || y < 2 || x > innerWidth - 2 || y > innerHeight - 2) continue;
+      if (!document.elementFromPoint(x, y)?.closest('button, a, input')) return { x, y, t };
+    }
+    return null;
+  })()`);
+  p = await offEdge(at.r + 10);
+  if (p) await touch('touchStart', [{ x: p.x, y: p.y, id: 10 }]);
   k = await keys();
-  ok('move pad: slid up, the ship thrusts (and the pad shows it), without turning', k.thrust && !k.left && !k.right
-    && (await ev(`document.getElementById('btn-touch-turn').classList.contains('thrusting')`)), JSON.stringify(k));
-  await touch('touchMove', [{ x: turn.x - 15, y: turn.y - 40, id: 2 }]);
-  k = await keys();
-  ok('move pad: slid up and a little left (within 30 degrees of up), it only thrusts', k.thrust && !k.left, JSON.stringify(k));
-  await touch('touchMove', [{ x: turn.x - 40, y: turn.y - 15, id: 2 }]);
-  k = await keys();
-  ok('move pad: slid left and a little up (beyond 60 degrees), it only turns', !k.thrust && k.left, JSON.stringify(k));
-  await touch('touchMove', [{ x: turn.x - 30, y: turn.y - 22, id: 2 }]);
-  k = await keys();
-  ok('move pad: slid left and up at about 54 degrees from up, it only turns', !k.thrust && k.left, JSON.stringify(k));
-  await touch('touchMove', [{ x: turn.x - 22, y: turn.y - 30, id: 2 }]);
-  k = await keys();
-  ok('move pad: slid up and left on the diagonal (about 36 degrees), it thrusts and turns left', k.thrust && k.left, JSON.stringify(k));
-  await touch('touchMove', [{ x: turn.x, y: turn.y - 16, id: 2 }]);
-  k = await keys();
-  ok('move pad: only 16 px up, it does not thrust yet', !k.thrust && !k.left, JSON.stringify(k));
-  await touch('touchMove', [{ x: turn.x - 30, y: turn.y + 5, id: 2 }]);
-  k = await keys();
-  ok('move pad: slid back down, it stops thrusting but keeps turning', !k.thrust && k.left, JSON.stringify(k));
-  await touch('touchMove', [{ x: turn.x, y: turn.y - 40, id: 2 }]);
+  a = await aim();
+  ok('aim dial: a finger landing just off its edge counts, aiming that way without thrust', p && !k.thrust && near(a, world(wrap(p.t))), `${JSON.stringify(p)} ${a} ${JSON.stringify(k)}`);
   await touch('touchEnd', []);
+  p = await offEdge(at.r + 30);
+  if (p) await touch('touchStart', [{ x: p.x, y: p.y, id: 11 }]);
   k = await keys();
-  ok('move pad: lifted, it stops thrusting', !k.thrust && !k.left, JSON.stringify(k));
-
-  // Fire just fires, as a finger lands, while the other thumb steers
-  await ev(`${g}.bullets = []`);
-  const fire = await middle('btn-touch-fire');
-  await touch('touchStart', [{ x: turn.x, y: turn.y, id: 4 }]);
-  await touch('touchMove', [{ x: turn.x + 22, y: turn.y - 30, id: 4 }]);
-  await touch('touchStart', [{ x: turn.x + 22, y: turn.y - 30, id: 4 }, { x: fire.x, y: fire.y, id: 5 }]);
-  k = await keys();
-  ok('Fire fires as a finger lands, while the move pad turns right and thrusts', k.bullets === 1 && k.right && k.thrust, JSON.stringify(k));
-  await touch('touchMove', [{ x: turn.x + 22, y: turn.y - 30, id: 4 }, { x: fire.x, y: fire.y - 40, id: 5 }]);
-  k = await keys();
-  ok('Fire: slid, it only fired (no thrust or turn change from it)', k.bullets === 1 && k.right && k.thrust, JSON.stringify(k));
-  await touch('touchMove', [{ x: turn.x + 22, y: turn.y - 30, id: 4 }]); // (Fire's finger lifted: a touchEnd lifts them all)
-  await touch('touchStart', [{ x: turn.x + 22, y: turn.y - 30, id: 4 }, { x: fire.x, y: fire.y, id: 6 }]);
-  k = await keys();
-  ok('Fire: tapped again, it fires again, still steering', k.bullets === 2 && k.right && k.thrust, JSON.stringify(k));
-  await touch('touchEnd', []);
-
-  // The aim dial: Settings: Controls again. A finger points the way to face; the ship
-  // turns the short way round at its usual speed and stops there; outside the inner
-  // circle it thrusts too
-  await ev(`document.getElementById('btn-settings-controls').click()`);
-  const dial = await ev(`(() => { const r = document.getElementById('btn-touch-turn').getBoundingClientRect(); return { w: r.width, h: r.height }; })()`);
-  ok('Settings: Controls goes on to the aim dial, round, and says so', (await ev(`${g}.controls`)) === 'aim' && Math.abs(dial.w - dial.h) < 1
-    && (await ev(`document.querySelector('[data-controls-status]').textContent`)) === 'AIM'
-    && (await ev(`JSON.parse(localStorage.getItem('asteroids_settings')).controls`)) === 'aim', JSON.stringify(dial));
-  await ev(`(() => { const g = ${g}; g.ship.angle = -Math.PI / 2; g.ship.vx = g.ship.vy = 0; })()`);
-  const at = await ev(`(() => { const d = ${g}.dial; return { x: d.x, y: d.y }; })()`);
-  const facing = () => ev(`(() => { const a = ${g}.ship.angle; return Math.atan2(Math.sin(a), Math.cos(a)); })()`);
-  await touch('touchStart', [{ x: at.x, y: at.y, id: 8 }]);
-  k = await keys();
-  ok('aim dial: a finger in the very middle does nothing', !k.left && !k.right && !k.thrust, JSON.stringify(k));
-  await touch('touchMove', [{ x: at.x + 15, y: at.y, id: 8 }]);
-  k = await keys();
-  ok('aim dial: pointed right (the ship facing up), it turns right, without thrust', k.right && !k.left && !k.thrust
-    && (await ev(`document.getElementById('btn-touch-turn').classList.contains('aiming')`)), JSON.stringify(k));
-  await sleep(700);
-  k = await keys();
-  let a = await facing();
-  ok('aim dial: it stops when it faces right', !k.left && !k.right && Math.abs(a) < 0.25, `${a.toFixed(3)} ${JSON.stringify(k)}`);
-  const turned = await ev(`${g}.ship.angle`);
-  await sleep(300);
-  ok('aim dial: and stays there', Math.abs((await ev(`${g}.ship.angle`)) - turned) < 1e-9);
-  await touch('touchMove', [{ x: at.x, y: at.y - 60, id: 8 }]);
-  k = await keys();
-  ok('aim dial: pointed up beyond the inner circle, it turns left (the short way) and thrusts', k.left && !k.right && k.thrust
-    && (await ev(`document.getElementById('btn-touch-turn').classList.contains('thrusting')`)), JSON.stringify(k));
-  await sleep(700);
-  a = await facing();
-  ok('aim dial: it faces up, still thrusting', Math.abs(a + Math.PI / 2) < 0.25 && (await keys()).thrust, a.toFixed(3));
-  await touch('touchMove', [{ x: at.x - 6, y: at.y + 15, id: 8 }]);
-  k = await keys();
-  ok('aim dial: pointed down and a little left, it turns left (the short way), thrust off inside', k.left && !k.right && !k.thrust, JSON.stringify(k));
-  await touch('touchMove', [{ x: at.x - 150, y: at.y - 200, id: 8 }]);
-  k = await keys();
-  const aimed = await ev(`${g}.aim`);
-  ok('aim dial: followed off the pad, still aiming (up and left) and thrusting', k.thrust && Math.abs(aimed - Math.atan2(-200, -150)) < 0.01, `${aimed} ${JSON.stringify(k)}`);
-  await touch('touchEnd', []);
-  k = await keys();
-  ok('aim dial: lifted, it stops', !k.left && !k.right && !k.thrust && (await ev(`${g}.aim`)) === null, JSON.stringify(k));
-  await touch('touchMove', [{ x: at.x, y: at.y - 22, id: 8 }]);
-  await touch('touchStart', [{ x: at.x, y: at.y - 22, id: 8 }]);
-  k = await keys();
-  ok('aim dial: 22 px out (the inner circle is three quarters of the way out), it aims without thrust', !k.thrust && (await ev(`${g}.aim`)) !== null, JSON.stringify(k));
-  await touch('touchEnd', []);
-  const beside = await ev(`(() => { const r = document.getElementById('btn-touch-turn').getBoundingClientRect();
-    return document.elementFromPoint(r.right + 14, r.top + r.height / 2)?.closest('button')?.id || null; })()`);
-  await touch('touchStart', [{ x: at.x + dial.w / 2 + 14, y: at.y, id: 9 }]);
-  k = await keys();
-  const aimedBeside = await ev(`${g}.aim`);
-  ok('aim dial: a finger landing just off its edge counts, aiming that way and thrusting', beside === null && k.thrust && Math.abs(aimedBeside) < 0.01,
-    `${beside} ${aimedBeside} ${JSON.stringify(k)}`);
+  ok('aim dial: one landing further off is not taken for it', p && only(k) && (await aim()) === null, `${JSON.stringify(p)} ${JSON.stringify(k)}`);
   await touch('touchEnd', []);
   const hyper = await middle('btn-touch-hyperspace');
-  await touch('touchStart', [{ x: hyper.x, y: hyper.y, id: 10 }]);
+  await touch('touchStart', [{ x: hyper.x, y: hyper.y, id: 12 }]);
   k = await keys();
-  ok('aim dial: a finger on Hyperspace, next to it, is not taken for it', !k.thrust && (await ev(`${g}.aim`)) === null, JSON.stringify(k));
+  ok('aim dial: a finger on Hyperspace, next to it, is not taken for it', !k.thrust && (await aim()) === null, JSON.stringify(k));
   await touch('touchEnd', []);
   await ev(`(() => { const g = ${g}; if (g.ship.hyperTimer > 0) { g.ship.hyperTimer = 0; g.exitHyperspace(); } })()`);
+
+  // On a wide screen the playfield isn't turned: right on the screen is right in the world
+  await send('Emulation.setDeviceMetricsOverride', { width: 883, height: 689, deviceScaleFactor: 2.4375, mobile: true });
+  await sleep(500);
+  const wide = await ev(`${g}.dial`);
+  await touch('touchStart', [{ x: wide.x + wide.r * 0.6, y: wide.y, id: 13 }]);
+  a = await aim();
+  ok('aim dial, wide playfield: pointed right, it aims right', !(await ev(`${g}.rotated`)) && near(a, 0), `${a}`);
+  await touch('touchEnd', []);
+  await send('Emulation.setDeviceMetricsOverride', { width: 443, height: 746, deviceScaleFactor: 2.4375, mobile: true });
+  await sleep(500);
 
   // Back to buttons (Settings: Controls once more): the rotate and thrust buttons are back
   await ev(`document.getElementById('btn-settings-controls').click()`);
   ok('back to buttons: the rotate and thrust buttons return, nothing held', (await shown('btn-touch-left')) && (await shown('btn-touch-thrust'))
     && !(await shown('btn-touch-turn')) && JSON.stringify(await keys()).includes('"left":false,"right":false,"thrust":false'));
+  ok('back to buttons: no aim dial', (await ev(`document.getElementById('aim-dial').classList.contains('hidden')`)) && (await ev(`${g}.dial`)) === null);
   ok('buttons are saved', (await ev(`JSON.parse(localStorage.getItem('asteroids_settings')).controls`)) === undefined);
   await send('Emulation.setTouchEmulationEnabled', { enabled: false });
   return out;

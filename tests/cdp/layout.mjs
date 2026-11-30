@@ -200,18 +200,84 @@ export default async function ({ send, ev, base, sleep }) {
       pill: document.getElementById('touch-controls').classList.contains('pill'), shape: +(r('btn-touch-left').height / r('btn-touch-left').width).toFixed(2),
       aboveHalf: ['btn-touch-left', 'btn-touch-fire'].map((id) => { const f = r('game-frame'); return Math.round(f.top + f.height / 2 - (r(id).top + r(id).height / 2)); }) }; })()`);
   ok('side columns on screen, in the play area (442x296)', ht.sides && ht.onScreen, JSON.stringify(ht));
-  // ...and there, with no room below halfway for pills, they grow upwards instead (to
-  // 1.2, the right column being below the quick settings buttons)
-  ok('side pills grow upwards where there is no room below (442x296)', ht.pill && ht.shape >= 1.2 && ht.aboveHalf.every((d) => d > 0), JSON.stringify(ht));
+  // ...and there they stay round (pills at the sides lie across, and would take width
+  // from the playfield), moved up where there's no room below the playfield's middle
+  ok('side buttons stay round where pills would make the playfield smaller, moved up (442x296)', !ht.pill && ht.shape === 1 && ht.aboveHalf.every((d) => d > 0), JSON.stringify(ht));
 
-  // With height to spare (883x560: large buttons at the sides), the side buttons stretch
-  // into upright pills, which take no width from the playfield
+  // With width to spare beside the playfield (886x278, where the height limits it), the
+  // side buttons stretch into pills lying across, half again as long as tall (not
+  // Hyperspace or Pause: they're a fixed size); the
+  // playfield is as big as the height allows. With gestures, the move pad gets its
+  // length first (up to twice as long as tall), then Fire what's left: at 790x411 the
+  // move pad is long and Fire round, at 883x407 both are long.
+  const sideShapes = `(() => { const t = document.getElementById('touch-controls'), b = (id) => document.getElementById(id).getBoundingClientRect();
+    return { sides: t.classList.contains('sides'), pill: t.classList.contains('pill'),
+      shapes: [...t.querySelectorAll('.touch-btn')].filter((e) => e.offsetWidth && getComputedStyle(e).visibility !== 'hidden' && !['btn-touch-pause', 'btn-touch-hyperspace'].includes(e.id))
+        .map((e) => [e.id.replace('btn-touch-', ''), +(e.offsetWidth / e.offsetHeight).toFixed(2)]),
+      frame: Math.round(b('game-frame').width), onScreen: [...t.querySelectorAll('.touch-btn')].every((e) => !e.offsetWidth || b(e.id).bottom <= innerHeight && b(e.id).right <= innerWidth) }; })()`;
+  await send('Emulation.setDeviceMetricsOverride', { width: 886, height: 278, deviceScaleFactor: 2.4375, mobile: true });
+  await sleep(600);
+  const rd = await ev(sideShapes);
+  ok('side buttons are pills lying across, with width to spare (886x278)', rd.sides && rd.pill && rd.shapes.every(([, r]) => Math.abs(r - 1.5) < 0.05) && rd.frame === 338 && rd.onScreen, JSON.stringify(rd));
+  await ev(`window.__asteroidsGameInstance.setControls('gestures', false)`);
+  for (const [w, h, dpr, move, fire] of [[790, 411, 2.625, 1.8, 1], [883, 407, 2.4375, 2, 1.5]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: true });
+    await sleep(600);
+    const gs = await ev(sideShapes), shape = Object.fromEntries(gs.shapes);
+    ok(`gestures at the sides: the move pad's length first, then Fire's (${w}x${h}: ${move} and ${fire})`, gs.sides && gs.onScreen
+      && Math.abs(shape.turn - move) < 0.05 && Math.abs(shape.fire - fire) < 0.05, JSON.stringify(gs));
+  }
+  // Below the playfield the move pad takes the room across there is, before Fire's pill:
+  // in a narrow window (276x760, the unfolded screen split three ways, with a 32 px
+  // gesture strip) the large buttons just fit, the move pad at its full length; a
+  // little narrower (268 wide) it gives way a little so they still fit; with the small
+  // buttons it grows to the large one's length
+  await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 32 } });
+  const across = `(() => { const g = window.__asteroidsGameInstance, t = document.getElementById('touch-controls'), b = (id) => document.getElementById(id).getBoundingClientRect(), st = getComputedStyle(t);
+    const room = t.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
+    return { small: g.smallButtons, sides: g.atSides, move: [b('btn-touch-turn').width, b('btn-touch-turn').height], fire: [b('btn-touch-fire').width, b('btn-touch-fire').height],
+      fits: t.children[0].offsetWidth + t.children[1].offsetWidth + 16 <= room + 1, onScreen: [...t.querySelectorAll('.touch-btn')].every((e) => !e.offsetWidth || b(e.id).right <= innerWidth && b(e.id).left >= 0 && b(e.id).bottom <= innerHeight - 32),
+      frame: Math.round(b('game-frame').width) }; })()`;
+  for (const [w, full] of [[276, true], [268, false]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: 760, deviceScaleFactor: 2.4375, mobile: true });
+    await sleep(600);
+    const nw = await ev(across);
+    ok(`narrow window (${w}x760): large buttons, the move pad ${full ? 'at its full length' : 'a little shorter to fit'}`, !nw.small && !nw.sides && nw.move[1] === 80
+      && (full ? nw.move[0] === 160 : nw.move[0] >= 120 && nw.move[0] < 160) && nw.fire[0] === 80 && nw.fits && nw.onScreen, JSON.stringify(nw));
+  }
+  await ev(`window.__asteroidsGameInstance.setLayoutChoice('buttonSize', 'small')`);
+  await sleep(300);
+  const ns = await ev(across);
+  ok('narrow window (268x760), Buttons: Small: the move pad as long as the large one, Fire\'s pill in what\'s left', ns.small && ns.move[0] === 160 && ns.move[1] === 60
+    && ns.fire[0] > 60 && ns.fits && ns.onScreen, JSON.stringify(ns));
+  await ev(`window.__asteroidsGameInstance.setLayoutChoice('buttonSize', 'auto')`);
+  await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
+  // The playfield is upright only when that makes it clearly bigger (by 15%): on the
+  // unfolded screen in portrait (852x883), where it would gain 10%, a 4:3 one with the
+  // large buttons below, the move pad at its full length (with the buttons and the aim
+  // dial too); with Shape: Tall, the player's choice, a 3:4 one at the sides
+  await send('Emulation.setDeviceMetricsOverride', { width: 852, height: 883, deviceScaleFactor: 2.4375, mobile: true });
+  await sleep(600);
+  const portrait = `(() => { const g = window.__asteroidsGameInstance, m = document.getElementById('btn-touch-turn');
+    return { rotated: g.rotated, sides: g.atSides, small: g.smallButtons, move: [m.offsetWidth, m.offsetHeight] }; })()`;
+  const up = await ev(portrait);
+  ok('move pad, unfolded screen in portrait (852x883): 4:3, large buttons below, the pad at its full length', !up.rotated && !up.sides && !up.small
+    && up.move[0] === 160 && up.move[1] === 80, JSON.stringify(up));
+  for (const mode of ['aim', 'buttons']) {
+    await ev(`window.__asteroidsGameInstance.setControls('${mode}', false)`);
+    await sleep(300);
+    const other = await ev(portrait);
+    ok(`${mode === 'aim' ? 'aim dial' : 'buttons'}, unfolded screen in portrait (852x883): 4:3, large buttons below`, !other.rotated && !other.sides && !other.small, JSON.stringify(other));
+  }
+  await ev(`window.__asteroidsGameInstance.setControls('gestures', false)`);
+  await ev(`window.__asteroidsGameInstance.setLayoutChoice('viewShape', 'tall')`);
+  await sleep(300);
+  const tall = await ev(portrait);
+  ok('move pad, 852x883, Shape: Tall: the player\'s choice, 3:4 at the sides', tall.rotated && tall.sides, JSON.stringify(tall));
+  await ev(`window.__asteroidsGameInstance.setLayoutChoice('viewShape', 'auto')`);
+  await ev(`window.__asteroidsGameInstance.setControls('buttons', false)`);
   await send('Emulation.setDeviceMetricsOverride', { width: 883, height: 560, deviceScaleFactor: 2.4375, mobile: true });
   await sleep(600);
-  const rd = await ev(`(() => { const t = document.getElementById('touch-controls'), b = (id) => document.getElementById(id).getBoundingClientRect();
-    return { sides: t.classList.contains('sides'), pill: t.classList.contains('pill'), shapes: ['btn-touch-left', 'btn-touch-fire'].map((id) => +(b(id).height / b(id).width).toFixed(2)),
-      frame: Math.round(b('game-frame').width), onScreen: Math.max(b('btn-touch-hyperspace').bottom, b('btn-touch-pause').bottom) <= innerHeight }; })()`);
-  ok('side buttons are upright pills, with height to spare', rd.sides && rd.pill && rd.shapes.every((r) => r > 1.4) && rd.frame === 711 && rd.onScreen, JSON.stringify(rd));
   // Last, where there's still room, a little more space between the buttons (16 px for
   // the large ones, not 8), when that changes nothing else: here at the sides, and below
   // the playfield on the unfolded screen in Chrome; not in the short 961x330 window,
@@ -222,7 +288,7 @@ export default async function ({ send, ev, base, sleep }) {
         : [r('btn-touch-right').left - r('btn-touch-left').right, r('btn-touch-fire').left - r('btn-touch-thrust').right].map(Math.round) }; })()`;
   const sp1 = await ev(spacing);
   // (small buttons here: 12 px, not their usual 4)
-  ok('more space between the side buttons where there is room (883x560)', sp1.sides && sp1.gaps.every((gap) => gap === 12) && sp1.frame === 711, JSON.stringify(sp1));
+  ok('more space between the side buttons where there is room (883x560)', sp1.sides && sp1.gaps.every((gap) => gap === 12) && sp1.frame === 714, JSON.stringify(sp1));
   await send('Emulation.setDeviceMetricsOverride', { width: 883, height: 689, deviceScaleFactor: 2.4375, mobile: true });
   await sleep(600);
   const sp2 = await ev(spacing);
@@ -232,16 +298,16 @@ export default async function ({ send, ev, base, sleep }) {
   const sp3 = await ev(spacing);
   ok('the usual space between the buttons where more would move the side columns (961x330)', sp3.sides && sp3.gaps.every((gap) => gap === 8), JSON.stringify(sp3));
   // In two rows below the playfield, the space side by side and between the rows are
-  // separate: on the outer screen in Chrome there's room for more side by side, but more
-  // between the rows would make the playfield smaller
+  // separate: on the outer screen in Chrome the room side by side goes to longer pills,
+  // but more between the rows would make the playfield smaller
   await send('Emulation.setDeviceMetricsOverride', { width: 443, height: 746, deviceScaleFactor: 2.4375, mobile: true });
   await sleep(600);
   const sp4 = await ev(`(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), t = document.getElementById('touch-controls');
-    return { rows: t.classList.contains('two-row'), frame: Math.round(r('game-frame').width),
+    return { rows: t.classList.contains('two-row'), frame: Math.round(r('game-frame').width), pill: t.style.getPropertyValue('--pill'),
       across: [r('btn-touch-right').left - r('btn-touch-left').right, r('btn-touch-fire').left - r('btn-touch-thrust').right].map(Math.round),
       down: [r('btn-touch-hyperspace').top - Math.max(r('btn-touch-left').bottom, r('btn-touch-right').bottom), r('btn-touch-pause').top - Math.max(r('btn-touch-thrust').bottom, r('btn-touch-fire').bottom)].map(Math.round) }; })()`);
   // (between the rows only what the spare space below the buttons allows: 2 px here)
-  ok('two rows: more space side by side, little more between the rows (443x746)', sp4.rows && sp4.across.every((gap) => gap === 16) && sp4.down.every((gap) => gap >= 8 && gap <= 10) && sp4.frame === 423, JSON.stringify(sp4));
+  ok('two rows: longer pills side by side, little more between the rows (443x746)', sp4.rows && parseFloat(sp4.pill) >= 1.3 && sp4.across.every((gap) => gap >= 8) && sp4.down.every((gap) => gap >= 8 && gap <= 10) && sp4.frame === 423, JSON.stringify(sp4));
   // ...where the playfield leaves spare space below the buttons (the outer screen in
   // fullscreen), the second row moves down into it for more space between the rows:
   // the first row stays just under the playfield
@@ -252,7 +318,7 @@ export default async function ({ send, ev, base, sleep }) {
       down: [r('btn-touch-hyperspace').top - Math.max(r('btn-touch-left').bottom, r('btn-touch-right').bottom), r('btn-touch-pause').top - Math.max(r('btn-touch-thrust').bottom, r('btn-touch-fire').bottom)].map(Math.round) }; })()`);
   ok('two rows: the second row moves down for more space between the rows, the first stays under the playfield (443x961)',
     sp5.down.every((gap) => gap === 16) && sp5.firstRow === 10, JSON.stringify(sp5));
-  // The two hands below the playfield keep 24 px apart, inside the bar's side padding:
+  // The two hands below the playfield keep 16 px apart, inside the bar's side padding:
   // with large buttons on one row at 735x710 (the unfolded screen at the stuck 2.925
   // scale), 1.5 pills used to spill into the padding, shifting the row right and
   // leaving Hyperspace against Pause
@@ -263,7 +329,7 @@ export default async function ({ send, ev, base, sleep }) {
     const [left, right] = t.children, bar = r(t);
     return { gap: Math.round(r(right).left - r(left).right), inside: r(left).left >= bar.left + parseFloat(st.paddingLeft) - 1 && r(right).right <= bar.right - parseFloat(st.paddingRight) + 1,
       pill: t.style.getPropertyValue('--pill'), sides: t.classList.contains('sides') }; })()`);
-  ok('the two hands below the playfield keep 24 px apart, inside the bar (large, below, 735x710)', !apart.sides && apart.gap >= 24 && apart.inside, JSON.stringify(apart));
+  ok('the two hands below the playfield keep 16 px apart, inside the bar (large, below, 735x710)', !apart.sides && apart.gap >= 16 && apart.inside, JSON.stringify(apart));
   await ev(`(() => { const g = window.__asteroidsGameInstance; g.setLayoutChoice('buttonSize', 'auto'); g.setLayoutChoice('buttonPlace', 'auto'); })()`);
 
   // Where the width limits the playfield (the unfolded screen turned, in fullscreen),
@@ -616,11 +682,13 @@ export default async function ({ send, ev, base, sleep }) {
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
 
   // The quick settings buttons (fullscreen, sound, palette) go next to the game: their
-  // column beside it, 8 px from the playfield's outline or QUICK_CLEAR (24 px) from the
-  // side column of touch buttons, or above that column; their row above the playfield,
-  // 8 px from its outline; or over the playfield's corner where there's no room. The
-  // right side column stays 24 px below them where it's under them, and the WAVE count
-  // moves out of their way.
+  // column beside it, 8 px from the playfield's outline, or out at the page's edge,
+  // QUICK_BESIDE (8 px) or more outside the right side column of touch buttons; their
+  // row above the playfield, 8 px from its outline, or at the page's top right; or over
+  // the playfield's corner where there's no room. The right side column stays
+  // QUICK_CLEAR (24 px) below them where it's under them, and the WAVE count moves out of
+  // their way. At the sides the row is preferred where it costs the buttons nothing and
+  // the column would be out at the edge, right beside them.
   const quickAt = () => ev(`(() => {
     const r = (e) => e.getBoundingClientRect(), qe = document.getElementById('quick-settings'), q = r(qe), f = r(document.getElementById('game-frame'));
     const t = document.getElementById('touch-controls'), sides = t.classList.contains('sides'), rh = sides ? r(t.lastElementChild) : null;
@@ -638,20 +706,39 @@ export default async function ({ send, ev, base, sleep }) {
       (k) => !k.sides && k.row && near(k.q.bottom, k.frame.top - 8) && near(k.q.right, k.frame.right) && !k.overFrame && !k.waveDown],
     ['outer screen in Chrome (443x746): a row over the playfield\'s corner, WAVE below it', 443, 746, 2.4375, 0,
       (k) => !k.sides && k.row && k.overFrame && k.waveDown > 0 && !k.waveLeft],
-    ['short window with room beside the buttons (886x278): a column 24 px right of them', 886, 278, 2.4375, 0,
-      (k) => k.sides && !k.row && near(k.q.left, k.column.right + 24) && near(k.q.top, k.frame.top)],
-    ['laptop (1280x800): a column above the right side column, lined up with it, the column 24 px below', 1280, 800, 1, 0,
-      (k) => k.sides && !k.row && near(k.q.left, k.column.left) && k.column.top >= k.q.bottom + 24 - 0.5 && !k.overFrame],
+    ['short window with room beside the buttons (886x278): a column at the page\'s edge, 8 px or more outside them (a row would cost them)', 886, 278, 2.4375, 0,
+      (k) => k.sides && !k.row && k.q.left >= k.column.right + 8 - 0.5 && k.column.top < k.q.bottom && near(k.q.top, k.frame.top)],
+    ['same, with gestures (886x278): a row at the top right, lined up with the right side column, the column 24 px below it', 886, 278, 2.4375, 0,
+      (k) => k.sides && k.row && near(k.q.right, k.column.right) && k.column.top >= k.q.bottom + 24 - 0.5 && !k.overFrame, 'gestures'],
+    ['laptop (1280x800): a column beside the playfield, the right side column 24 px or more below it', 1280, 800, 1, 0,
+      (k) => k.sides && !k.row && near(k.q.left, k.frame.right + 8) && near(k.q.top, k.frame.top) && k.column.top >= k.q.bottom + 24 - 0.5 && !k.overFrame],
     ['short window (790x411): a row, the right side column 24 px below it', 790, 411, 2.625, 0,
       (k) => k.sides && k.row && k.column.top >= k.q.bottom + 24 - 0.5 && near(k.q.right, k.column.right)],
   ];
-  for (const [name, w, h, dpr, strip, want] of quickCases) {
+  for (const [name, w, h, dpr, strip, want, controls = 'buttons'] of quickCases) {
+    await ev(`window.__asteroidsGameInstance.setControls('${controls}', false)`);
     await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: true });
     await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: strip } });
     await sleep(600);
     const k = await quickAt();
     ok(`quick settings: ${name}`, k.onScreen && want(k), JSON.stringify(k));
   }
+  await ev(`window.__asteroidsGameInstance.setControls('buttons', false)`);
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
+
+  // The same window gets the same layout whatever size it was before (the last size's
+  // pills and spacing are put back first: with 1280x800's wider spacing, 790x411 once
+  // got the small buttons)
+  const look = `(() => { const g = window.__asteroidsGameInstance, t = document.getElementById('touch-controls'), f = document.getElementById('game-frame').getBoundingClientRect();
+    return JSON.stringify({ sides: g.atSides, small: g.smallButtons, row: g.quickRow, pill: t.style.getPropertyValue('--pill'), gap: g.buttonGap, frame: Math.round(f.width) }); })()`;
+  const looks = [];
+  for (const [w, h, dpr] of [[1280, 800, 1], [443, 746, 2.4375]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: true });
+    await sleep(600);
+    await send('Emulation.setDeviceMetricsOverride', { width: 790, height: 411, deviceScaleFactor: 2.625, mobile: true });
+    await sleep(600);
+    looks.push(await ev(look));
+  }
+  ok('790x411: the same layout after 1280x800 as after 443x746', looks[0] === looks[1], looks.join(' vs '));
   return out;
 }

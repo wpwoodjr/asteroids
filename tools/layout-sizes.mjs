@@ -3,7 +3,7 @@
 // size, where the touch buttons go and at what size, and whether the footer
 // moved. For checking what a change to the layout rules does across devices.
 //
-//   node --experimental-websocket tools/layout-sizes.mjs [--buttons=large|small] [--place=sides|below] [--shape=tall|wide] [file.html]
+//   node --experimental-websocket tools/layout-sizes.mjs [--buttons=large|small] [--place=sides|below] [--shape=tall|wide] [--controls=buttons|gestures|aim] [file.html]
 //
 // Each size is width x height at a device pixel ratio, optionally with a gesture-bar
 // strip at the bottom (a safe-area inset). See browser.mjs for what it needs.
@@ -29,6 +29,7 @@ const SIZES = [
   [883, 852, 2.4375, 0, 'unfolded, fullscreen, turned'],
   [883, 689, 2.4375, 0, 'unfolded, Chrome'],
   [883, 689, 2.4375, 32, 'same, with its gesture strip'],
+  [276, 760, 2.4375, 32, 'unfolded, Chrome split three ways'],
   [1100, 1100, 1, 0, ''],
   [790, 411, 2.625, 0, 'phone in landscape'],
   [961, 278, 2.4375, 0, 'outer screen sideways, Chrome'],
@@ -46,15 +47,18 @@ const file = path.resolve(args.find((a) => !a.startsWith('--')) || path.join(roo
 
 const b = await browser(path.dirname(file));
 const choices = { buttonSize: option('buttons') || 'auto', buttonPlace: option('place') || 'auto', viewShape: option('shape') || 'auto' };
-console.log(`buttons ${choices.buttonSize}, place ${choices.buttonPlace}, shape ${choices.viewShape}`);
+const controls = option('controls') || 'buttons';
+console.log(`buttons ${choices.buttonSize}, place ${choices.buttonPlace}, shape ${choices.viewShape}, controls ${controls}`);
 for (const [width, height, dpr, strip, what] of SIZES) {
   await b.open(path.basename(file), { width, height, dpr, strip });
   const line = await b.ev(`(() => {
     const g = window.__asteroidsGameInstance, t = document.getElementById('touch-controls');
+    g.setControls(${JSON.stringify(controls)}, false);
     for (const [key, value] of Object.entries(${JSON.stringify(choices)})) g.setLayoutChoice(key, value);
     const f = document.getElementById('game-frame').getBoundingClientRect();
     const buttons = (t.classList.contains('sides') ? 'sides' : t.classList.contains('two-row') ? 'below, two rows' : 'below, one row')
       + (t.classList.contains('small') ? ', small' : '') + (t.classList.contains('pill') ? ', pills ' + t.style.getPropertyValue('--pill') : '')
+      + (g.gestureControls && !g.aimControls ? ', move ' + document.getElementById('btn-touch-turn').offsetWidth + 'x' + document.getElementById('btn-touch-turn').offsetHeight : '')
       + ', gaps ' + g.buttonGap.x + '/' + g.buttonGap.y
       // (at the sides: how far the top buttons' middles are below the playfield's middle)
       + (t.classList.contains('sides') ? ', top ' + ['btn-touch-left', 'btn-touch-fire'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); const f = document.getElementById('game-frame').getBoundingClientRect(); return Math.round(r.top + r.height / 2 - (f.top + f.height / 2)); }).join('/') : '');

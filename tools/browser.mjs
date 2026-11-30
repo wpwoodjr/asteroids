@@ -15,9 +15,19 @@ import net from 'node:net';
 import path from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((resolve) => {
-  const srv = net.createServer().listen(0, '127.0.0.1', () => { const { port } = srv.address(); srv.close(() => resolve(port)); });
-});
+// Fixed ports, on this machine only (127.0.0.1): the web server's and the browser's
+// remote debugging. Fixed so that a device that asks about each new port that opens (as
+// Android's Linux terminal does) asks once. Set these variables to use others.
+const SERVER_PORT = Number(process.env.ASTEROIDS_SERVER_PORT) || 8765;
+const DEBUG_PORT = Number(process.env.ASTEROIDS_DEBUG_PORT) || 9222;
+// The port, once it's free: a run just before may still be letting go of it
+async function freePort(port) {
+  const free = () => new Promise((resolve) => {
+    const srv = net.createServer().once('error', () => resolve(false)).listen(port, '127.0.0.1', () => srv.close(() => resolve(true)));
+  });
+  for (const end = Date.now() + 5000; Date.now() < end; await sleep(200)) if (await free()) return port;
+  throw new Error(`Port ${port} is in use (another test run or tool?). Set ASTEROIDS_SERVER_PORT or ASTEROIDS_DEBUG_PORT to use another.`);
+}
 async function waitFor(fn, ms, what) {
   const end = Date.now() + ms;
   while (Date.now() < end) { try { const v = await fn(); if (v) return v; } catch (e) {} await sleep(150); }
@@ -29,9 +39,9 @@ export async function browser(dir) {
     console.error('This Node has no WebSocket. Use Node 22+, or run with --experimental-websocket');
     process.exit(2);
   }
-  const serverPort = await freePort();
+  const serverPort = await freePort(SERVER_PORT);
   const server = spawn('python3', ['-m', 'http.server', String(serverPort), '--bind', '127.0.0.1', '--directory', dir], { stdio: 'ignore' });
-  const debugPort = await freePort();
+  const debugPort = await freePort(DEBUG_PORT);
   const profile = mkdtempSync(path.join(tmpdir(), 'asteroids-tool-'));
   const chrome = spawn(process.env.CHROME || 'chromium', ['--headless=new', '--mute-audio', '--no-sandbox', '--disable-gpu',
     `--user-data-dir=${profile}`, `--remote-debugging-port=${debugPort}`, 'about:blank'], { stdio: 'ignore' });

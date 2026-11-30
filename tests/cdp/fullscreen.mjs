@@ -24,9 +24,30 @@ export default async function ({ send, ev, base, sleep }) {
   let h = await ev(hidden);
   ok('browser tab: button + help shown, and in the pause menu and the quick settings', !h.btn && !h.help && !h.pause && !h.icon, JSON.stringify(h));
 
+  // The window's and the screen's sizes (the app covers the screen unless told otherwise)
+  const sizes = (w, h, sw = w, sh = h, aw = sw, ah = sh) => ev(`(() => {
+    Object.defineProperties(window, { outerWidth: { value: ${w}, configurable: true }, outerHeight: { value: ${h}, configurable: true } });
+    Object.defineProperties(screen, { width: { value: ${sw}, configurable: true }, height: { value: ${sh}, configurable: true },
+      availWidth: { value: ${aw}, configurable: true }, availHeight: { value: ${ah}, configurable: true } });
+    window.dispatchEvent(new Event('resize')); })()`);
+  await sizes(852, 883, 852, 883, 852, 785);
   await ev('__setDisplayFullscreen(true)');
   h = await ev(hidden);
   ok('fullscreen PWA: button + help hidden (live update), and in the pause menu and the quick settings', h.btn && h.help && h.pause && h.icon, JSON.stringify(h));
+  // (on some phones it leaves a strip by the camera, which browser fullscreen doesn't cover either)
+  await sizes(852, 850, 852, 883, 852, 785);
+  h = await ev(hidden);
+  ok('fullscreen PWA short of the screen by a strip by the camera: still hidden', h.btn && h.icon, JSON.stringify(h));
+  // In desktop mode (a Googlebook) the "fullscreen" app opens in a window
+  await sizes(985, 857, 1773, 1108, 1773, 1072);
+  h = await ev(hidden);
+  ok('fullscreen PWA in a window (Googlebook): button shown, and in the quick settings', !h.btn && !h.help && !h.pause && !h.icon, JSON.stringify(h));
+  await sizes(1773, 1072, 1773, 1108, 1773, 1072);
+  h = await ev(hidden);
+  ok('fullscreen PWA in a maximized window, beside the taskbar: button shown', !h.btn && !h.icon, JSON.stringify(h));
+  await sizes(1773, 1108, 1773, 1108, 1773, 1072);
+  h = await ev(hidden);
+  ok('fullscreen PWA made fullscreen by the window\'s own button: hidden again', h.btn && h.icon, JSON.stringify(h));
   ok('F key ignored in fullscreen PWA', await ev(`(() => {
     let called = false;
     const orig = document.documentElement.requestFullscreen;
@@ -37,6 +58,8 @@ export default async function ({ send, ev, base, sleep }) {
   })()`));
 
   await ev('__setDisplayFullscreen(false)');
+  await ev(`(() => { for (const k of ['outerWidth', 'outerHeight']) delete window[k];
+    for (const k of ['width', 'height', 'availWidth', 'availHeight']) delete screen[k]; window.dispatchEvent(new Event('resize')); })()`);
   h = await ev(hidden);
   ok('standalone window: button shown again', !h.btn && !h.help && !h.pause && !h.icon, JSON.stringify(h));
 

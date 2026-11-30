@@ -387,7 +387,6 @@
     #btn-touch-turn:active { transform: none; filter: none; }
     /* (its short side as long as Fire's) */
     #btn-touch-turn { width: 160px; height: 80px; }
-    #touch-controls.sides #btn-touch-turn { width: 80px; }
     .turn-arrows { display: flex; align-items: center; gap: 0.5rem; margin: 0.125rem 0 0.375rem; color: var(--gray-500); } /* (◀ ▲ ▶: turn either side, thrust in the middle) */
     .turn-arrows svg { width: 10px; height: 12px; fill: currentColor; }
     #btn-touch-turn .turn-up { width: 12px; height: 10px; fill: var(--green-600); }
@@ -419,8 +418,7 @@
        the player picks them */
     #touch-controls.small :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust) { width: 52px; height: 52px; }
     #touch-controls.small #btn-touch-fire { width: 60px; height: 60px; }
-    #touch-controls.small #btn-touch-turn { width: 120px; height: 60px; }
-    #touch-controls.small.sides #btn-touch-turn { width: 60px; }
+    #touch-controls.small #btn-touch-turn { height: 60px; }
     #touch-controls.small #btn-touch-turn span:last-child { font-size: 7px; }
     /* Aim controls (Settings: Controls): the aim dial, drawn by #aim-dial (much bigger,
        over the playfield if need be) over the move pad's place, a round button's size,
@@ -452,9 +450,7 @@
     /* The round buttons stretch into pills wherever there's room for them (see resize()) */
     #touch-controls.pill :is(#btn-touch-left, #btn-touch-right, #btn-touch-thrust, #btn-touch-fire) { width: auto; aspect-ratio: var(--pill, 1.5); }
     /* (at the sides too, into the spare room beside the playfield: only where that leaves
-       it as big, see fitButtons(); the move pad, which needs room sideways, longer where
-       that fits too: --move-pill) */
-    #touch-controls.pill.sides:not(.aim) #btn-touch-turn { width: auto; aspect-ratio: var(--move-pill, var(--pill, 1.5)); }
+       it as big, see fitButtons(). Not the move pad: it's always its full length.) */
     /* During a replay the ship's buttons do nothing (Pause still works) */
     body.replaying #touch-controls button:not(#btn-touch-pause) { opacity: 0.35; }
 
@@ -1405,10 +1401,9 @@
     const MENU_MIN_SCALE = 0.5; // a menu shrinks to fit the playfield down to this size, then scrolls instead
     const UPRIGHT_GAIN = 1.15; // show the playfield upright when that makes its area this much bigger
     const SMALL_GAIN = 1.1; // use the small touch buttons when that makes the playfield's area this much bigger
-    const SIDES_LOSS = 0.95; // touch buttons go at the sides unless below makes the playfield's area bigger than this allows
+    const SIDES_LOSS = 1; // touch buttons go at the sides unless below makes the playfield's area bigger than this allows
     const QUICK_CLEAR = 24; // px between the quick settings buttons and the side column of touch buttons below them, so a tap doesn't hit the wrong one
     const QUICK_BESIDE = 8; // px between them side by side, as between the touch buttons; nearer than that, the column goes QUICK_CLEAR below them
-    const MOVE_LONGEST = 160, MOVE_SHORTEST = 1.5; // the move pad below the playfield: px across at most (the large one's), and at least this many times its height (see fitMoveAcross())
     const HANDS_APART = 16; // px at least between the two hands of touch buttons below the playfield (Hyperspace and Pause), so a tap doesn't hit the wrong one
     // The player's layout choices (pause menu); 'auto' leaves them to resize()
     const BUTTON_SIZES = ['auto', 'large', 'small'];
@@ -2532,7 +2527,7 @@
         ui.touch.classList.remove('two-row', 'small', 'pill');
         // (and the spacing and pills fitButtons() chose for the last size: the layout is
         // chosen with the usual ones, whatever the window was before)
-        for (const property of ['--pill', '--move-pill', '--gap-x', '--gap-y', '--row-extra', '--pause-shift']) ui.touch.style.removeProperty(property);
+        for (const property of ['--pill', '--gap-x', '--gap-y', '--row-extra', '--pause-shift']) ui.touch.style.removeProperty(property);
         for (const el of [ui.leftHand, ui.rightHand]) el.style.left = el.style.top = '';
 
         const chosen = this.chooseLayout();
@@ -2544,8 +2539,7 @@
         // right beside the side column of buttons (see quickOutside()): tidier.
         if (fit.ok && this.atSides && !this.quickRow) {
           const quick = document.getElementById('quick-settings');
-          const look = () => [parseFloat(ui.touch.style.getPropertyValue('--move-pill')) || 1,
-            parseFloat(ui.touch.style.getPropertyValue('--pill')) || 1, this.buttonGap.y];
+          const look = () => [parseFloat(ui.touch.style.getPropertyValue('--pill')) || 1, this.buttonGap.y];
           const inColumn = look(), beside = this.quickOutside(fit.w);
           quick.classList.add('row');
           this.quickRow = true;
@@ -2709,20 +2703,6 @@
         return { w: w + 2 * OUTLINE, h: h + 2 * OUTLINE, byWidth, ok: roomW > 0 && roomH > 0 };
       }
 
-      // The move pad below the playfield takes the room across there is for it, first
-      // (before Fire's pill): the large one gives way to fit (no shorter than
-      // MOVE_SHORTEST times its height), and the small one grows into spare room, up to
-      // the large one's length (MOVE_LONGEST). Not at the sides, or as the aim dial's place.
-      fitMoveAcross() {
-        const { touch, leftHand, rightHand } = this.ui, move = document.getElementById('btn-touch-turn');
-        move.style.width = '';
-        if (!this.gestureControls || this.aimControls || touch.classList.contains('sides')) return;
-        const st = getComputedStyle(touch);
-        const room = touch.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
-        const width = Math.min(MOVE_LONGEST, move.offsetWidth + room + 1 - (leftHand.offsetWidth + rightHand.offsetWidth + HANDS_APART));
-        if (width >= MOVE_SHORTEST * move.offsetHeight && width !== move.offsetWidth) move.style.width = `${Math.floor(width)}px`;
-      }
-
       // Whether the touch buttons below the playfield fit across the page: both hands
       // inside the bar's side padding, with room between them. (Not just the bar's own
       // overflow: buttons spilling into its padding don't count as overflow, so a row too
@@ -2748,7 +2728,6 @@
         const { main, touch, leftHand, rightHand } = this.ui;
         touch.classList.toggle('sides', on);
         touch.classList.toggle('small', small);
-        if (on) document.getElementById('btn-touch-turn').style.width = ''; // (see fitMoveAcross())
         document.body.classList.toggle('sides', on);
         // (each side as wide as its column: the playfield is off the middle where one is
         // wider, as with a long move pad and a round Fire)
@@ -2836,6 +2815,17 @@
         return Math.max(highest, Math.min(this.buttonsBottom() - hand.offsetHeight, middle - topButton.offsetHeight / 2));
       }
 
+      // Both side columns' tops (see columnTop()), their top buttons level with each other:
+      // where one is held lower (the right one below the quick settings, or the left one
+      // pushed up to fit), the other moves down to it, as far as it fits
+      columnTops(frameW) {
+        const { leftHand, rightHand } = this.ui;
+        const topButton = (hand) => { const shown = [...hand.children].filter((b) => b.offsetHeight > 0); return hand === leftHand ? shown[0] : shown[shown.length - 1]; };
+        const hands = [leftHand, rightHand], tops = hands.map((hand) => this.columnTop(hand, frameW));
+        const middle = Math.max(...hands.map((hand, i) => tops[i] + topButton(hand).offsetHeight / 2));
+        return hands.map((hand, i) => Math.max(tops[i], Math.min(middle - topButton(hand).offsetHeight / 2, this.buttonsBottom() - hand.offsetHeight)));
+      }
+
       // Choose the layout, trying each in turn, and lay the page out with it: the
       // playfield's shape (this.rotated), the buttons' size and place, and the footer
       // shown or not. Returns the choice.
@@ -2893,8 +2883,7 @@
             // Below: on one row for a 4:3 playfield, or two when one is too wide for the
             // screen (and always two for an upright one); not at all if even two are
             touch.classList.toggle('two-row', twoRows);
-            this.fitMoveAcross();
-            if (!this.buttonsFitAcross()) { touch.classList.add('two-row'); this.fitMoveAcross(); }
+            if (!this.buttonsFitAcross()) touch.classList.add('two-row');
             const belowRows = touch.classList.contains('two-row');
             const below = this.buttonsFitAcross() ? { ...withFooter(() => this.fitFrame(aspect)), small, sides: false, belowRows } : null;
             touch.classList.remove('two-row');
@@ -2960,9 +2949,8 @@
         // (round to begin with, whatever an earlier try left: pills at the sides take
         // width from the playfield)
         touch.classList.remove('pill');
-        for (const property of ['--pill', '--move-pill']) touch.style.removeProperty(property);
+        touch.style.removeProperty('--pill');
         if (atSides) this.setSides(true, this.smallButtons);
-        this.fitMoveAcross();
 
         // Touch buttons below a 4:3 playfield: Hyperspace and Pause go on a second row
         // (under the rotate and thrust/fire buttons) only if that doesn't make the
@@ -2977,7 +2965,6 @@
             touch.classList.add('two-row');
             fit = this.fitFrame(aspect);
           }
-          this.fitMoveAcross(); // (as wide as fits in the rows chosen)
         }
         // The round buttons stretch into pills (easier to hit) wherever there's room for
         // them: below the playfield, sideways, when it stays the same size and the buttons
@@ -2985,37 +2972,22 @@
         // play area's height (they grow down from the playfield's middle, and up where there's no more
         // room below). The longest that fits, up to half again as long as wide.
         touch.style.removeProperty('--pill');
-        touch.style.removeProperty('--move-pill');
         for (const property of ['--gap-x', '--gap-y', '--row-extra']) touch.style.removeProperty(property);
         if (!fit.ok) return fit;
-        const setPills = (shape, move = shape) => {
+        const setPills = (shape) => {
           touch.classList.toggle('pill', !!shape);
           if (shape) touch.style.setProperty('--pill', shape);
-          if (shape) touch.style.setProperty('--move-pill', move);
           if (atSides) this.setSides(true, this.smallButtons); // (the side areas' width follows the buttons)
         };
-        const moveFirst = atSides && this.gestureControls && !this.aimControls;
-        const tryPills = (shape, move) => {
-          setPills(shape, move);
+        const tryPills = (shape) => {
+          setPills(shape);
           const pill = this.fitFrame(aspect);
           const fits = atSides ? this.sidesFit(pill.w) : this.buttonsFitAcross();
           if (sameSize(pill, fit) && fits) { fit = pill; return true; }
           return false;
         };
         let pills = false;
-        if (moveFirst) {
-          // At the sides the move pad, which needs room sideways, comes first: the
-          // longest that fits, up to its full length (as below the playfield), with the
-          // others round; then they get what's left (below the playfield it's long already)
-          for (let move = 2; move >= 1.1 - 1e-9 && !pills; move = Math.round((move - 0.1) * 10) / 10) {
-            if (!tryPills(1, move)) continue;
-            pills = true;
-            const others = [1.5, 1.4, 1.3, 1.2, 1.1].filter((shape) => shape <= move);
-            if (!others.some((shape) => tryPills(shape, move))) setPills(1, move); // (round, as it fitted)
-          }
-        } else {
-          for (const shape of [1.5, 1.4, 1.3, 1.2, 1.1]) if (tryPills(shape, shape)) { pills = true; break; }
-        }
+        for (const shape of [1.5, 1.4, 1.3, 1.2, 1.1]) if (tryPills(shape)) { pills = true; break; }
         if (!pills) setPills(null);
         // Last, and least: a little more space between the buttons (so a thumb is less
         // likely to catch the wrong one), the most, up to 8 px more, that changes nothing
@@ -3024,7 +2996,7 @@
         // sides. (Between two rows below it, see where the buttons are lifted.)
         const usual = this.smallButtons ? 4 : 8;
         this.buttonGap = { x: usual, y: usual };
-        const columnTops = (frameW) => atSides ? [this.columnTop(leftHand, frameW), this.columnTop(rightHand, frameW)] : [];
+        const columnTops = (frameW) => atSides ? this.columnTops(frameW) : [];
         const tops = columnTops(fit.w);
         for (const axis of atSides ? ['y'] : ['x']) {
           for (let gap = usual + 8; gap > usual; gap -= 2) {
@@ -3102,12 +3074,12 @@
           return;
         }
         // Buttons at the sides: each column beside the playfield (see sideColumnLeft()), at
-        // columnTop()
-        const frameW = frame.getBoundingClientRect().width + 2 * OUTLINE;
-        for (const hand of [leftHand, rightHand]) {
-          hand.style.top = `${Math.round(this.columnTop(hand, frameW))}px`;
+        // columnTops()
+        const frameW = frame.getBoundingClientRect().width + 2 * OUTLINE, tops = this.columnTops(frameW);
+        [leftHand, rightHand].forEach((hand, i) => {
+          hand.style.top = `${Math.round(tops[i])}px`;
           hand.style.left = `${this.sideColumnLeft(hand, frameW)}px`;
-        }
+        });
       }
 
       // Moves the quick settings buttons in from the page's top right corner (where they
@@ -3716,8 +3688,11 @@
       }
 
       // The aim dial: AIM_DIAL times the size of the move pad's place (a round button's), on
-      // it (AIM_SHIFT right and up), though kept on the page (over the playfield if need be); this.dial is its
-      // middle and radius, or null when it's not shown
+      // it, though kept on the page (over the playfield if need be). Below the playfield
+      // AIM_SHIFT right and up, off the page's bottom edge; at the sides level with Fire
+      // (see columnTops()), and moved left, where it would be over the playfield, into the
+      // room there is beside it (up to the page's edge, clear of any camera cutout).
+      // this.dial is its middle and radius, or null when it's not shown
       placeDial() {
         const dial = document.getElementById('aim-dial'), pad = document.getElementById('btn-touch-turn');
         const on = !!this.aimControls && pad.offsetWidth > 0;
@@ -3726,7 +3701,13 @@
         if (!on) return;
         const b = pad.getBoundingClientRect(), r = pad.offsetWidth * AIM_DIAL / 2, page = document.documentElement;
         const within = (v, size) => Math.min(Math.max(v, r + 4), size - r - 4);
-        const x = b.left + b.width / 2 + AIM_SHIFT, y = b.top + b.height / 2 - AIM_SHIFT;
+        let x = b.left + b.width / 2 + AIM_SHIFT, y = b.top + b.height / 2 - AIM_SHIFT;
+        if (this.ui.touch.classList.contains('sides')) {
+          const cutout = parseFloat(getComputedStyle(document.getElementById('safe-area-probe')).paddingLeft) || 0;
+          const beside = this.ui.frame.getBoundingClientRect().left - 8 - r;
+          x = Math.max(cutout + r + 4, Math.min(b.left + b.width / 2, beside));
+          y = b.top + b.height / 2;
+        }
         this.dial = { x: within(x, page.clientWidth), y: within(y, page.clientHeight), r };
         Object.assign(dial.style, { left: `${this.dial.x - r}px`, top: `${this.dial.y - r}px`, width: `${2 * r}px`, height: `${2 * r}px` });
       }

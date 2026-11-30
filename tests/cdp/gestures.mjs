@@ -200,6 +200,33 @@ export default async function ({ send, ev, base, sleep }) {
   a = await aim();
   ok('aim dial, wide playfield: pointed right, it aims right', !(await ev(`${g}.rotated`)) && near(a, 0), `${a}`);
   await touch('touchEnd', []);
+  // With the buttons at the sides, the dial is level with Fire (below the playfield it's
+  // lifted off the page's bottom edge), and moved left out from over the playfield as far
+  // as the room there allows: at 790x411 (the phone in landscape) to the page's edge; on
+  // the outer screen sideways in fullscreen (961x444), where there's room, clear of it
+  await send('Emulation.setDeviceMetricsOverride', { width: 790, height: 411, deviceScaleFactor: 2.625, mobile: true });
+  await sleep(500);
+  const level = await ev(`(() => { const g = ${g}, f = document.getElementById('btn-touch-fire').getBoundingClientRect(), p = document.getElementById('game-frame').getBoundingClientRect();
+    return { sides: g.atSides, dial: g.dial.y, fire: f.top + f.height / 2, dialRight: g.dial.x + g.dial.r, dialLeft: g.dial.x - g.dial.r, playfield: p.left }; })()`);
+  ok('aim dial at the sides: level with Fire, as far left as it goes (here at the page\'s edge, still over the playfield)', level.sides && Math.abs(level.dial - level.fire) < 0.5
+    && Math.abs(level.dialLeft - 4) < 0.5 && level.dialRight > level.playfield, JSON.stringify(level));
+  await send('Emulation.setDeviceMetricsOverride', { width: 961, height: 444, deviceScaleFactor: 2.4375, mobile: true });
+  await sleep(500);
+  const clear = await ev(`(() => { const g = ${g}, p = document.getElementById('game-frame').getBoundingClientRect();
+    return { sides: g.atSides, dialRight: g.dial.x + g.dial.r, playfield: p.left }; })()`);
+  ok('aim dial at the sides, with room beside the playfield (961x444): clear of it', clear.sides && clear.dialRight <= clear.playfield, JSON.stringify(clear));
+  await send('Emulation.setDeviceMetricsOverride', { width: 790, height: 411, deviceScaleFactor: 2.625, mobile: true });
+  await sleep(500);
+  // ...as the left column's top button is in each mode, though the right column is held
+  // lower here, below the quick settings
+  for (const [mode, id] of [['aim', 'turn'], ['gestures', 'turn'], ['buttons', 'left']]) {
+    await ev(`${g}.setControls('${mode}', false)`);
+    await sleep(300);
+    const tops = await ev(`(() => { const middle = (id) => { const r = document.getElementById('btn-touch-' + id).getBoundingClientRect(); return r.top + r.height / 2; };
+      return { sides: ${g}.atSides, left: middle('${id}'), fire: middle('fire') }; })()`);
+    ok(`${mode} at the sides (790x411): the left column's top button level with Fire`, tops.sides && Math.abs(tops.left - tops.fire) < 0.5, JSON.stringify(tops));
+  }
+  await ev(`${g}.setControls('aim', false)`);
   await send('Emulation.setDeviceMetricsOverride', { width: 443, height: 746, deviceScaleFactor: 2.4375, mobile: true });
   await sleep(500);
 

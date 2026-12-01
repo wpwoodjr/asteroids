@@ -1,5 +1,7 @@
 // PWA: service worker, manifest, Chrome installability, and offline play
 // (the web server is stopped partway through).
+import net from 'node:net';
+
 export default async function ({ send, ev, base, stopServer, sleep }) {
   const out = [];
   const ok = (n, c, x = '') => out.push(`${c ? 'PASS' : 'FAIL'} ${n}${x ? ' — ' + x : ''}`);
@@ -26,9 +28,27 @@ export default async function ({ send, ev, base, stopServer, sleep }) {
   ok('app shell cached', cached.includes('/asteroids.html') && cached.includes('/icons/icon-192.png'), `${cached.length} entries`);
   ok('nothing from other sites cached', cached.every((u) => u.startsWith('/')), cached.filter((u) => !u.startsWith('/')).join(', '));
 
-  // Offline: stop the server and load again
+  // A poor connection: the server takes the request and never answers. After
+  // NETWORK_TIMEOUT (3 s), the cached copy opens.
   stopServer();
   await sleep(1000);
+  const port = Number(new URL(base).port);
+  const sockets = new Set();
+  const silent = net.createServer((socket) => sockets.add(socket)); // (holds connections open, never answering)
+  await new Promise((resolve) => silent.listen(port, '127.0.0.1', resolve));
+  await ev('window.__before = true'); // (gone once a new page has opened)
+  // (a query the browser hasn't loaded, so it isn't answered from its own HTTP cache;
+  // the service worker's copy is found without it)
+  // (not waiting on the navigation itself: without the timeout it never ends)
+  send('Page.navigate', { url: `${url}?slow=1` });
+  await sleep(5000);
+  // (nor on the page answering, which it doesn't while that navigation hangs)
+  const opened = await Promise.race([ev('!window.__before && !!window.__asteroidsGameInstance'), sleep(2000).then(() => 'no answer')]);
+  ok('opens from the cache when the network is too slow', opened === true, String(opened));
+  await new Promise((resolve) => { silent.close(resolve); for (const s of sockets) s.destroy(); });
+
+  // Offline: no server at all, load again
+  await sleep(500);
   await send('Page.navigate', { url });
   await sleep(3000);
   const offline = await ev(`(async () => ({ title: document.title, game: !!window.__asteroidsGameInstance,

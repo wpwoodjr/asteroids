@@ -53,7 +53,13 @@ The installed app opens fullscreen and works offline. The offline support only w
 | `M` | Mute / unmute |
 | `F` | Fullscreen (hidden in the installed app, which is already fullscreen, and on iPhone) |
 
-On touch devices, use the on-screen buttons below or beside the playfield to rotate, thrust, fire, hyperspace and pause. **How to Play** (on the start screen and in the pause menu) lists the controls, and **Settings** has the rest.
+On touch devices, the controls are below or beside the playfield, with Fire, Hyperspace and Pause on the right. **Settings: Controls** picks what the left thumb uses:
+
+- **Move pad** (the default): a finger landing in its middle thrusts until it lifts, and slid left or right it turns the ship as well. One landing on the left or right part only turns, until it's slid back to the middle. The pad follows the finger until it lifts.
+- **Aim pad:** a dial. A finger on its ring points the way the ship should face, and the ship turns there at its usual rate; a finger landing in the inner circle thrusts until it lifts. Hyperspace moves to the right hand.
+- **Buttons:** rotate left, rotate right and thrust buttons, like the arcade's.
+
+When you play with the keyboard, the touch controls fade (they stay in place); a touch anywhere, or a click on one of them, brings them back. **How to Play** (on the start screen and in the pause menu) lists the controls, and **Settings** has the rest.
 
 The game pauses automatically when you switch to another tab or app, the screen turns off, or another window takes focus.
 
@@ -81,8 +87,8 @@ You earn an extra ship every 10,000 points. Waves start with 4 large asteroids a
 - **Hall of fame:** the top 10 scores, with initials, and the all-time high score are saved in the browser's `localStorage`, separately for games without gravity and with it (two tabs, opening on the one for the gravity setting). When a score makes the top 10, the game over screen asks for your initials (Enter saves them); it offers the last initials you entered, and the score is saved under those even if you play again without confirming. You can clear the scores from the Scores screen (the list showing).
 - **Display options:** 3 color palettes and fullscreen. Until you pick a palette, it switches from Classic to Neon at wave 2 and to Nebula at wave 3, with a note under the wave banner saying how to choose, and your next games start in the furthest one you've reached. Once you pick one with `C` or in Settings, it stays. Each palette gives asteroids, your ship and the saucers their own colors, and bullets match whoever fired them. Classic is all white, like the arcade. **Nebula** swaps the glowing lines for shaded pictures: a starfield with faint nebulas that you slowly drift into, cratered rocks lit from one side, a metal starfighter whose engines fire as it thrusts and turns, a saucer with chasing lights, banded planets, and fiery explosions. It only changes the look; the game plays the same. The playfield scales to fit the screen and adjusts for high-DPI screens. It's 4:3, like the arcade, but on a narrow screen, such as a phone held upright, it's shown turned a quarter turn (3:4) when that makes it clearly bigger. Only the view turns: the game, its scores and replays are the same either way, and the score and messages stay upright.
 - **Menus:** rocks drift behind the start, game over and Hall of Fame screens.
-- **Settings:** the Settings panel, from the start, pause (More Settings) and game over screens, has gravity (between games), sound, fullscreen and the color palette, and the touch-button layout: the playfield's shape (Auto, Tall or Wide) and the buttons' size (Auto, Large or Small) and place (Auto, Sides or Below), kept separately for wide and tall screens. The pause menu has sound and fullscreen too, and buttons at the top right, next to the playfield, switch fullscreen, sound and the palette at any time.
-- **Saved settings:** your color palette (once you pick one, or the furthest one reached until then), sound on/off, gravity and layout choices are saved in `localStorage`, so they stay the same the next time you play.
+- **Settings:** the Settings panel, from the start, pause (More Settings) and game over screens, has gravity (between games), sound, fullscreen, the color palette, the touch controls (Move pad, Aim pad or Buttons), and the touch-button layout: the playfield's shape (Auto, Tall or Wide) and the buttons' size (Auto, Large or Small) and place (Auto, Sides or Below), kept separately for wide and tall screens. The pause menu has sound and fullscreen too, and buttons at the top right, next to the playfield, switch fullscreen, sound and the palette at any time.
+- **Saved settings:** your color palette (once you pick one, or the furthest one reached until then), sound on/off, gravity, touch controls and layout choices are saved in `localStorage`, so they stay the same the next time you play.
 
 ## How it works
 

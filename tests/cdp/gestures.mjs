@@ -12,11 +12,13 @@ export default async function ({ send, ev, base, sleep }) {
 
   const g = 'window.__asteroidsGameInstance';
   const shown = (id) => ev(`document.getElementById('${id}').offsetHeight > 0`);
-  ok('buttons by default: no move pad', !(await shown('btn-touch-turn')) && (await shown('btn-touch-left')) && (await shown('btn-touch-thrust')));
+  ok('the move pad by default', (await ev(`${g}.controls`)) === 'gestures' && (await shown('btn-touch-turn')) && !(await shown('btn-touch-left')) && !(await shown('btn-touch-thrust')));
+  await ev(`${g}.setControls('buttons')`);
+  ok('buttons: no move pad', !(await shown('btn-touch-turn')) && (await shown('btn-touch-left')) && (await shown('btn-touch-thrust')));
   await ev(`document.getElementById('btn-settings-controls').click()`);
-  ok('Settings: Controls switches to gestures, and says so', (await ev(`${g}.gestureControls`)) && (await shown('btn-touch-turn'))
+  ok('Settings: Controls switches to the move pad, and says so (MOVE PAD)', (await ev(`${g}.gestureControls`)) && (await shown('btn-touch-turn'))
     && !(await shown('btn-touch-left')) && !(await shown('btn-touch-right')) && !(await shown('btn-touch-thrust'))
-    && (await ev(`document.querySelector('[data-controls-status]').textContent`)) === 'GESTURES');
+    && (await ev(`document.querySelector('[data-controls-status]').textContent`)) === 'MOVE PAD');
   ok('gestures are saved', (await ev(`JSON.parse(localStorage.getItem('asteroids_settings')).controls`)) === 'gestures');
 
   await ev(`(() => { const g = ${g}; g.startGame(); g.ship.invulnerable = 1e9; g.asteroids = []; })()`);
@@ -98,7 +100,7 @@ export default async function ({ send, ev, base, sleep }) {
   await ev(`document.getElementById('btn-settings-controls').click()`);
   const place = await ev(`(() => { const r = document.getElementById('btn-touch-turn').getBoundingClientRect(); return { w: r.width, h: r.height }; })()`);
   ok('Settings: Controls goes on to the aim dial, round, and says so', (await ev(`${g}.controls`)) === 'aim' && Math.abs(place.w - place.h) < 1
-    && (await ev(`document.querySelector('[data-controls-status]').textContent`)) === 'AIM'
+    && (await ev(`document.querySelector('[data-controls-status]').textContent`)) === 'AIM PAD'
     && (await ev(`JSON.parse(localStorage.getItem('asteroids_settings')).controls`)) === 'aim'
     && !(await ev(`document.getElementById('aim-dial').classList.contains('hidden')`)), JSON.stringify(place));
   const at = await ev(`${g}.dial`);
@@ -291,7 +293,11 @@ export default async function ({ send, ev, base, sleep }) {
   ok('back to buttons: the rotate and thrust buttons return, nothing held', (await shown('btn-touch-left')) && (await shown('btn-touch-thrust'))
     && !(await shown('btn-touch-turn')) && JSON.stringify(await keys()).includes('"left":false,"right":false,"thrust":false'));
   ok('back to buttons: no aim dial', (await ev(`document.getElementById('aim-dial').classList.contains('hidden')`)) && (await ev(`${g}.dial`)) === null);
-  ok('buttons are saved', (await ev(`JSON.parse(localStorage.getItem('asteroids_settings')).controls`)) === undefined);
+  ok('buttons are saved', (await ev(`JSON.parse(localStorage.getItem('asteroids_settings')).controls`)) === 'buttons');
+  // ...and kept when the page is opened again, though the move pad is the default
+  await send('Page.navigate', { url: `${base}/asteroids.html` });
+  await sleep(2500);
+  ok('buttons are kept on reopening', (await ev(`${g}.controls`)) === 'buttons' && (await shown('btn-touch-left')) && !(await shown('btn-touch-turn')));
   await send('Emulation.setTouchEmulationEnabled', { enabled: false });
   return out;
 }

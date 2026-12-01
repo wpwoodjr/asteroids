@@ -548,8 +548,9 @@
           <p class="hint">PRESS SPACEBAR OR CLICK TO START</p>
           <!-- Which it is (gravity has its own scores; it's set in Settings) -->
           <p class="gravity-note font-arcade">GRAVITY: <span data-gravity-status class="status dim">OFF</span></p>
-          <!-- (the ship can't be lost: for trying the controls) -->
-          <button id="btn-start-practice" class="btn btn-outline">PRACTICE</button>
+          <!-- (the ship can't be lost: for trying the controls; hidden for now, so End
+               Practice in the pause menu never shows either) -->
+          <button id="btn-start-practice" class="hidden btn btn-outline">PRACTICE</button>
           <button id="btn-start-replay-best" class="hidden btn btn-gold">
             ▶ WATCH BEST GAME <span data-replay-score></span>
           </button>
@@ -714,6 +715,10 @@
                 <li id="help-fullscreen-key"><span class="key">F</span> : Fullscreen</li>
               </ul>
               <p class="help-note">Mouse: left click fires, hold the right button to thrust.</p>
+            </div>
+            <div>
+              <h4>TOUCH CONTROLS</h4>
+              <p class="help-note">MOVE pad: touch its middle to thrust, and slide left or right to turn too; touch either side just to turn. Settings: Controls switches to an AIM pad (touch its ring to point the ship, its middle to thrust) or to rotate and thrust BUTTONS.</p>
             </div>
             <div class="help-tips">
               <h4>PRO SURVIVAL TIPS</h4>
@@ -1419,8 +1424,9 @@
     const PANELS = ['screen-help', 'screen-scores', 'screen-settings'];
 
     // Settings: Controls, in the order the button goes through them: rotate and thrust
-    // buttons, the move pad (a thumb stick), or the aim dial (see bindGestures())
-    const CONTROLS = ['buttons', 'gestures', 'aim'];
+    // buttons, the move pad (a thumb stick), or the aim dial (see bindGestures()). The move
+    // pad until the player picks one (the choice is always saved, so it stays theirs)
+    const CONTROLS = ['buttons', 'gestures', 'aim'], DEFAULT_CONTROLS = 'gestures';
     // The aim dial: its size (times the round button in its place, which is what the
     // layout goes by), its inner circle, where it thrusts (of the way out), how far off
     // its edge a finger landing still counts (px), and how far it's moved right and up
@@ -3207,7 +3213,7 @@
           }
         }
         this.useLayoutChoices();
-        this.setControls(CONTROLS.includes(saved.controls) ? saved.controls : 'buttons', false);
+        this.setControls(CONTROLS.includes(saved.controls) ? saved.controls : DEFAULT_CONTROLS, false);
       }
 
       // The screen's orientation (not the window's: a window split with another app
@@ -3256,7 +3262,7 @@
           // A replay plays at the gravity it was recorded with; keep the player's own
           gravity: this.replay ? this.replay.gravity : this.gravityLevel,
           layout: this.layoutChoices,
-          controls: this.controls === 'buttons' ? undefined : this.controls
+          controls: this.controls
         });
       }
 
@@ -3794,7 +3800,8 @@
         else leftHand.appendChild(hyperspace);
         document.getElementById('touch-controls').classList.toggle('gestures', this.gestureControls);
         document.getElementById('touch-controls').classList.toggle('aim', this.aimControls);
-        for (const status of document.querySelectorAll('[data-controls-status]')) status.textContent = mode.toUpperCase();
+        // (shown as MOVE PAD and AIM PAD: 'gestures' and 'aim' are only their saved names)
+        for (const status of document.querySelectorAll('[data-controls-status]')) status.textContent = { gestures: 'MOVE PAD', aim: 'AIM PAD' }[mode] || mode.toUpperCase();
         if (save) this.persistSettings();
         this.resize();
       }

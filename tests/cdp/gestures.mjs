@@ -227,8 +227,64 @@ export default async function ({ send, ev, base, sleep }) {
     ok(`${mode} at the sides (790x411): the left column's top button level with Fire`, tops.sides && Math.abs(tops.left - tops.fire) < 0.5, JSON.stringify(tops));
   }
   await ev(`${g}.setControls('aim', false)`);
+  // Below the playfield in two rows, Pause is left of Hyperspace, clear of the dial; on a
+  // page too narrow for that (276 wide) it goes under Hyperspace instead
+  const pauseSpot = `(() => { const g = ${g}, r = (id) => document.getElementById('btn-touch-' + id).getBoundingClientRect();
+    const p = r('pause'), h = r('hyperspace'), d = g.dial;
+    const near = Math.hypot(d.x - Math.min(Math.max(d.x, p.left), p.right), d.y - Math.min(Math.max(d.y, p.top), p.bottom));
+    return { below: !g.atSides, beside: Math.abs(p.top - h.top) < 0.5 && p.right <= h.left, under: Math.abs(p.left - h.left) < 0.5 && p.top > h.bottom, clear: near >= d.r }; })()`;
   await send('Emulation.setDeviceMetricsOverride', { width: 443, height: 746, deviceScaleFactor: 2.4375, mobile: true });
   await sleep(500);
+  let spot = await ev(pauseSpot);
+  ok('aim, two rows below (443x746): Pause left of Hyperspace, clear of the dial', spot.below && spot.beside && spot.clear, JSON.stringify(spot));
+  await send('Emulation.setDeviceMetricsOverride', { width: 276, height: 760, deviceScaleFactor: 2.4375, mobile: true });
+  await sleep(500);
+  spot = await ev(pauseSpot);
+  ok('aim, two rows below on a narrow page (276x760): Pause under Hyperspace, clear of the dial', spot.below && spot.under && spot.clear, JSON.stringify(spot));
+  await send('Emulation.setDeviceMetricsOverride', { width: 443, height: 746, deviceScaleFactor: 2.4375, mobile: true });
+  await sleep(500);
+
+  // Playing with the keyboard, the touch controls fade, in their places; a touch anywhere
+  // brings them back, as does a mouse press on one of them (the aim dial too), but not a
+  // mouse press elsewhere, nor a settings key
+  const faded = () => ev(`(() => { const t = document.getElementById('touch-controls'); return { faded: document.body.classList.contains('keys-only'),
+    opacity: getComputedStyle(t).opacity, dial: getComputedStyle(document.getElementById('aim-dial')).opacity, top: Math.round(t.getBoundingClientRect().top) }; })()`);
+  const key = async (code, key, vk) => {
+    for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode: vk });
+    await sleep(350);
+  };
+  const mouse = async (x, y) => {
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    await sleep(350);
+  };
+  const before = await faded();
+  await key('KeyM', 'm', 77);
+  await key('KeyM', 'm', 77);
+  ok('a settings key (M) leaves the touch controls as they are', !(await faded()).faded);
+  await key('ArrowLeft', 'ArrowLeft', 37);
+  let fd = await faded();
+  ok('a ship key fades the touch controls and the aim dial, slowly', fd.faded && +fd.opacity > 0.5, JSON.stringify(fd));
+  await sleep(1400);
+  fd = await faded();
+  ok('...to 0.3, in their places', fd.faded && fd.opacity === '0.3' && fd.dial === '0.3' && fd.top === before.top, JSON.stringify(fd));
+  const field = await middle('game-frame');
+  await mouse(field.x, field.y);
+  ok('a mouse press on the playfield leaves them faded', (await faded()).faded);
+  const dialAt = await ev(`${g}.dial`);
+  await mouse(dialAt.x, dialAt.y);
+  fd = await faded();
+  ok('a mouse press on the aim dial brings them back', !fd.faded && fd.opacity === '1', JSON.stringify(fd));
+  await key('ArrowLeft', 'ArrowLeft', 37);
+  const fireAt = await middle('btn-touch-fire');
+  await mouse(fireAt.x, fireAt.y);
+  ok('a mouse press on a faded button (Fire) brings them back', !(await faded()).faded);
+  await key('Space', ' ', 32);
+  const shots = (await keys()).bullets;
+  await touch('touchStart', [{ x: fireAt.x, y: fireAt.y, id: 20 }]);
+  await touch('touchEnd', []);
+  await sleep(300);
+  fd = await faded();
+  ok('a touch on a faded button brings them back, and works (Fire fires)', !fd.faded && fd.opacity === '1' && (await keys()).bullets > shots, JSON.stringify(fd));
 
   // Back to buttons (Settings: Controls once more): the rotate and thrust buttons are back
   await ev(`document.getElementById('btn-settings-controls').click()`);

@@ -430,8 +430,9 @@
     #touch-controls.two-row.aim #btn-touch-fire { grid-column: 2; grid-row: 1; }
     #touch-controls.two-row.aim #btn-touch-pause { grid-column: 1; grid-row: 2; }
     #touch-controls.two-row.aim #btn-touch-hyperspace { grid-column: 2; grid-row: 2; }
-    /* (Pause moved over next to Hyperspace, which is centred under a wider Fire: see placeButtons()) */
-    #touch-controls.two-row.aim #btn-touch-pause { translate: var(--pause-shift, 0px) var(--row-extra, 0px); }
+    /* (Pause moved over next to Hyperspace, which is centred under a wider Fire, or under
+       Hyperspace where the dial would cover it: see placeButtons()) */
+    #touch-controls.two-row.aim #btn-touch-pause { translate: var(--pause-shift, 0px) calc(var(--row-extra, 0px) + var(--pause-drop, 0px)); }
     #aim-dial { position: fixed; z-index: 25; pointer-events: none; overflow: visible; }
     #aim-dial circle { fill: rgba(23, 23, 23, 0.35); stroke: var(--gray-600); stroke-width: 1.5; }
     #aim-dial .aim-pointer { stroke: #ffffff; stroke-width: 3; stroke-linecap: round; visibility: hidden; transform: rotate(var(--aim, 0rad)); }
@@ -453,6 +454,10 @@
        it as big, see fitButtons(). Not the move pad: it's always its full length.) */
     /* During a replay the ship's buttons do nothing (Pause still works) */
     body.replaying #touch-controls button:not(#btn-touch-pause) { opacity: 0.35; }
+    /* Playing with the keyboard, the touch controls fade, slowly, keeping their places;
+       they come back quickly (see setupControlsFade()) */
+    #touch-controls, #aim-dial { transition: opacity 0.25s; }
+    body.keys-only :is(#touch-controls, #aim-dial) { opacity: 0.3; transition: opacity 1.5s; }
 
     /* --- Footer: the keyboard controls, or a short line when they don't fit --- */
     footer {
@@ -2325,6 +2330,7 @@
         this.setupInitials();
         this.setupAutoPause();
         this.setupTouchControls();
+        this.setupControlsFade();
 
         // Animation loop: runs continuously only while playing (see loop())
         this.rafId = 0;
@@ -2527,7 +2533,7 @@
         ui.touch.classList.remove('two-row', 'small', 'pill');
         // (and the spacing and pills fitButtons() chose for the last size: the layout is
         // chosen with the usual ones, whatever the window was before)
-        for (const property of ['--pill', '--gap-x', '--gap-y', '--row-extra', '--pause-shift']) ui.touch.style.removeProperty(property);
+        for (const property of ['--pill', '--gap-x', '--gap-y', '--row-extra', '--pause-shift', '--pause-drop']) ui.touch.style.removeProperty(property);
         for (const el of [ui.leftHand, ui.rightHand]) el.style.left = el.style.top = '';
 
         const chosen = this.chooseLayout();
@@ -2545,7 +2551,8 @@
           this.quickRow = true;
           const rowFit = this.fitButtons(chosen), inRow = look();
           const order = inRow.map((v, i) => Math.sign(v - inColumn[i])).find((d) => d !== 0) || 0;
-          if (order > 0 || (order === 0 && beside)) fit = rowFit;
+          // (only where the side columns still fit, the right one below the row)
+          if (rowFit.ok && this.sidesFit(rowFit.w) && (order > 0 || (order === 0 && beside))) fit = rowFit;
           else {
             quick.classList.remove('row');
             this.quickRow = false;
@@ -2789,7 +2796,7 @@
       // the quick settings buttons where the column comes within QUICK_BESIDE of them
       // sideways, otherwise the play area's top. Their column is outside it at the page's
       // edge (see quickOutside()) or beside the playfield, at its top (see
-      // placeQuickSettings()); their row is at the top right of the page.
+      // placeQuickSettings()); their row ends flush with the column's right, over it.
       rightColumnHighest(frameW) {
         const { main, rightHand } = this.ui;
         const room = main.getBoundingClientRect(), quick = document.getElementById('quick-settings').getBoundingClientRect();
@@ -2799,7 +2806,9 @@
           const quickRight = this.playMiddle() + frameW / 2 + 8 + quick.width;
           return columnLeft < quickRight + QUICK_BESIDE ? Math.max(room.top, Math.max(quick.top, room.top) + quick.height + QUICK_CLEAR) : room.top;
         }
-        return columnRight + QUICK_BESIDE > quick.left ? Math.max(room.top, quick.bottom + QUICK_CLEAR) : room.top;
+        // (in a row they end flush with the column's right, so it's under them, wherever
+        // they are while the layout is chosen: see placeQuickSettings())
+        return Math.max(room.top, quick.bottom + QUICK_CLEAR);
       }
 
       // Where a side column's top goes: with its top button (rotate left, Fire) level with
@@ -3065,10 +3074,28 @@
             // (with the aim dial, Pause is under nothing, left of Hyperspace: it moves over
             // to the usual space from it)
             touch.style.removeProperty('--pause-shift');
+            touch.style.removeProperty('--pause-drop');
             if (this.aimControls) {
-              const pause = document.getElementById('btn-touch-pause').getBoundingClientRect();
-              const shift = document.getElementById('btn-touch-hyperspace').getBoundingClientRect().left - pause.right - this.buttonGap.x;
+              const pauseButton = document.getElementById('btn-touch-pause');
+              const hyper = document.getElementById('btn-touch-hyperspace').getBoundingClientRect();
+              let pause = pauseButton.getBoundingClientRect();
+              let shift = hyper.left - pause.right - this.buttonGap.x;
               if (shift > 0) touch.style.setProperty('--pause-shift', `${shift}px`);
+              // (where the dial would still cover it, as on a narrow page, it goes under
+              // Hyperspace instead, the rows' space apart, if there's room above the footer
+              // and any gesture strip; the rest stays put)
+              pause = pauseButton.getBoundingClientRect();
+              const { x, y, r } = this.dialSpot(), fire = document.getElementById('btn-touch-fire').getBoundingClientRect();
+              const near = Math.hypot(x - Math.min(Math.max(x, pause.left), pause.right), y - Math.min(Math.max(y, pause.top), pause.bottom));
+              const top = hyper.bottom + (hyper.top - fire.bottom);
+              const footer = document.querySelector('footer');
+              const bottom = Math.min(footer.offsetHeight > 0 ? footer.getBoundingClientRect().top : Infinity,
+                innerHeight - (this.stripOffPage ? 0 : Math.max(8, this.gestureStrip())));
+              if (near < r + 4 && top + pause.height <= bottom) {
+                shift += hyper.left + (hyper.width - pause.width) / 2 - pause.left;
+                touch.style.setProperty('--pause-shift', `${shift}px`);
+                touch.style.setProperty('--pause-drop', `${top - pause.top}px`);
+              }
             }
           }
           return;
@@ -3489,6 +3516,26 @@
         });
       }
 
+      // Playing with the keyboard, the touch controls fade (in their places, so nothing
+      // moves): from a press of one of the ship's keys (CONTROL_KEYS, not the settings
+      // keys or browser shortcuts). A touch anywhere brings them back, and so does a mouse
+      // press on one of them (the aim dial too), but not one elsewhere: the menus are
+      // clicked with the mouse while playing with the keyboard. A touch or press on a faded
+      // one still works as one.
+      setupControlsFade() {
+        const fade = (on) => document.body.classList.toggle('keys-only', on);
+        window.addEventListener('keydown', (e) => {
+          if (CONTROL_KEYS[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof HTMLInputElement)) fade(true);
+        }, true);
+        window.addEventListener('pointerdown', (e) => {
+          if (!document.body.classList.contains('keys-only')) return;
+          const d = this.dial, onDial = !!d && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= d.r;
+          const onControl = e.target instanceof Element && !!e.target.closest('#touch-controls button');
+          if (e.pointerType !== 'mouse' || onControl || onDial) fade(false);
+        }, true);
+        window.addEventListener('touchstart', () => fade(false), { capture: true, passive: true });
+      }
+
       setupTouchControls() {
         // Mouse (mouse only, so touch taps do nothing): the left button fires one shot per
         // press and the right button thrusts while held. While playing this works anywhere
@@ -3699,6 +3746,14 @@
         dial.classList.toggle('hidden', !on);
         this.dial = null;
         if (!on) return;
+        this.dial = this.dialSpot();
+        const r = this.dial.r;
+        Object.assign(dial.style, { left: `${this.dial.x - r}px`, top: `${this.dial.y - r}px`, width: `${2 * r}px`, height: `${2 * r}px` });
+      }
+
+      // Where the aim dial goes (see placeDial()): its middle and radius
+      dialSpot() {
+        const pad = document.getElementById('btn-touch-turn');
         const b = pad.getBoundingClientRect(), r = pad.offsetWidth * AIM_DIAL / 2, page = document.documentElement;
         const within = (v, size) => Math.min(Math.max(v, r + 4), size - r - 4);
         let x = b.left + b.width / 2 + AIM_SHIFT, y = b.top + b.height / 2 - AIM_SHIFT;
@@ -3708,8 +3763,7 @@
           x = Math.max(cutout + r + 4, Math.min(b.left + b.width / 2, beside));
           y = b.top + b.height / 2;
         }
-        this.dial = { x: within(x, page.clientWidth), y: within(y, page.clientHeight), r };
-        Object.assign(dial.style, { left: `${this.dial.x - r}px`, top: `${this.dial.y - r}px`, width: `${2 * r}px`, height: `${2 * r}px` });
+        return { x: within(x, page.clientWidth), y: within(y, page.clientHeight), r };
       }
 
       // With the aim dial: turn the ship the short way round towards this.aim, through the

@@ -36,6 +36,15 @@ const SIZES = [
   [442, 296, 2.4375, 0, 'outer screen, Chrome, split with another app'],
   [961, 330, 2.4375, 0, ''],
   [883, 560, 2.4375, 0, ''],
+  // Galaxy Z Fold8, estimated: Vodafone's pixels (inner 1828x2448, cover 1248x1972) at
+  // 2.625 (Samsung's usual scale), less about 80 px for the status bar and Chrome's toolbar
+  [933, 696, 2.625, 24, 'Fold8 unfolded, fullscreen (estimate)'],
+  [933, 616, 2.625, 24, 'Fold8 unfolded, Chrome (estimate)'],
+  [696, 933, 2.625, 24, 'Fold8 unfolded and turned, fullscreen (estimate)'],
+  [696, 853, 2.625, 24, 'Fold8 unfolded and turned, Chrome (estimate)'],
+  [475, 751, 2.625, 24, 'Fold8 cover, fullscreen (estimate)'],
+  [475, 671, 2.625, 24, 'Fold8 cover, Chrome (estimate)'],
+  [751, 395, 2.625, 24, 'Fold8 cover sideways, Chrome (estimate)'],
   [1280, 800, 1, 0, 'laptop'],
   [1920, 1080, 1, 0, 'desktop'],
 ];
@@ -64,6 +73,11 @@ for (const [width, height, dpr, strip, what] of SIZES) {
       + (t.classList.contains('sides') ? ', top ' + ['btn-touch-left', 'btn-touch-fire'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); const f = document.getElementById('game-frame').getBoundingClientRect(); return Math.round(r.top + r.height / 2 - (f.top + f.height / 2)); }).join('/') : '');
     return [g.rotated ? '3:4' : '4:3', (Math.round(f.width) + 'x' + Math.round(f.height)).padEnd(9), buttons.padEnd(52),
 (g.noFooter ? 'no footer' : '').padEnd(9),
+      // (with the aim dial: Pause moved under Hyperspace, and any button the dial still covers)
+      ...(g.aimControls ? [t.style.getPropertyValue('--pause-drop') ? 'pause under' : '', [...t.querySelectorAll('button')]
+        .filter((e) => e.offsetHeight > 0 && e.id !== 'btn-touch-turn').filter((e) => { const r = e.getBoundingClientRect(), d = g.dial;
+          return Math.hypot(d.x - Math.min(Math.max(d.x, r.left), r.right), d.y - Math.min(Math.max(d.y, r.top), r.bottom)) < d.r; })
+        .map((e) => 'DIAL OVER ' + e.id.replace('btn-touch-', '')).join(' ')] : []),
       document.documentElement.scrollHeight <= innerHeight + 1 && document.documentElement.scrollWidth <= innerWidth + 1 ? '' : 'OVERFLOW'].join('  ');
   })()`);
   console.log(`${width}x${height}${strip ? ` strip ${strip}` : ''}`.padEnd(19), line, what ? ` (${what})` : '');

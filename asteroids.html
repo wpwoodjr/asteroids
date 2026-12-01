@@ -2528,8 +2528,9 @@
         // always update it when an app's window is resized (on a Googlebook it stayed 51 px
         // taller than the window, pushing the touch buttons off the bottom).
         document.body.style.height = `${window.innerHeight}px`;
-        // (the part of a gesture-bar strip that's really on the page: see gestureStrip())
-        const strip = this.gestureStrip();
+        // (the part of a gesture-bar strip that's really on the page: see gestureStrip();
+        // kept for this pass, for stripBottom())
+        const strip = this.strip = this.gestureStrip();
         document.documentElement.style.setProperty('--strip', `${strip}px`);
         this.stripOffPage = !strip && this.reportedStrip() > 0;
         document.body.classList.toggle('strip-off-page', this.stripOffPage);
@@ -2537,6 +2538,10 @@
         this.fitChrome();
         const ui = this.layoutElements();
         if (!ui) return;
+        // (everything the layout sets, to put back if no layout fits: see below)
+        const laidOut = [document.body, ui.main, ui.touch, ui.leftHand, ui.rightHand, document.getElementById('quick-settings')];
+        const before = laidOut.map((el) => [el.getAttribute('class'), el.getAttribute('style')]);
+        const flags = { atSides: this.atSides, smallButtons: this.smallButtons, quickRow: this.quickRow, noFooter: this.noFooter, rotated: this.rotated };
         ui.touch.style.transform = '';
         document.getElementById('quick-settings').style.transform = ''; // (at the page's corner while the layout is chosen: see placeQuickSettings())
         ui.touch.classList.remove('two-row', 'small', 'pill');
@@ -2568,7 +2573,16 @@
             fit = this.fitButtons(chosen);
           }
         }
-        if (!fit.ok) return;
+        // No layout fits (a tiny or minimised window): the page stays as it was
+        if (!fit.ok) {
+          laidOut.forEach((el, i) => before[i].forEach((value, j) => {
+            const name = j ? 'style' : 'class';
+            if (value === null) el.removeAttribute(name);
+            else el.setAttribute(name, value);
+          }));
+          Object.assign(this, flags);
+          return;
+        }
         const { pixelsW, pixelsH, dpr } = this.sizeFrame(fit);
         this.placeButtons();
 
@@ -2585,7 +2599,7 @@
         this.scaleY = uniformScale;
 
         // Enlarge the HUD on small screens so the score stays at least ~12 CSS px tall
-        const cssScale = fit.w / this.viewW;
+        const cssScale = uniformScale / dpr; // (CSS px per view unit)
         this.hudScale = Math.min(2.2, Math.max(1, 12 / (18 * cssScale)));
         // The quick settings buttons go next to the game. With the touch buttons below
         // the playfield, in a row where that covers less of the playfield than their
@@ -2623,6 +2637,11 @@
         window.dispatchEvent(new Event('asteroids-layout')); // (the diagnostics panel updates)
       }
 
+      // The gesture-bar strip Android reports (the bottom safe area), on the page or not
+      reportedStrip() {
+        return parseFloat(getComputedStyle(document.getElementById('safe-area-probe')).paddingBottom) || 0;
+      }
+
       // How much of the bottom of the page is under a gesture-bar strip. Browsers report
       // the strip as a safe area at the bottom, and it's nearly always on the page. Not
       // always: Chrome on the unfolded phone with the camera cutout at the bottom keeps
@@ -2633,11 +2652,6 @@
       // in any other case, or before a tap in this setup, the reported strip is taken as
       // it is. (All or none: a page that reaches even a little way into the strip keeps
       // all of it.)
-      // The gesture-bar strip Android reports (the bottom safe area), on the page or not
-      reportedStrip() {
-        return parseFloat(getComputedStyle(document.getElementById('safe-area-probe')).paddingBottom) || 0;
-      }
-
       gestureStrip() {
         const reported = this.reportedStrip();
         if (!reported || !this.tapsPlacePage()) return reported;
@@ -2756,7 +2770,14 @@
       // a button isn't taken for a swipe, and 8 px from the bottom where there's none (or
       // right down to it where the strip is below the page: see body.strip-off-page)
       buttonsBottom() {
-        return Math.min(this.ui.main.getBoundingClientRect().bottom, innerHeight - (this.stripOffPage ? 0 : Math.max(8, this.gestureStrip())));
+        return Math.min(this.ui.main.getBoundingClientRect().bottom, this.stripBottom());
+      }
+
+      // The lowest a touch button may reach on the page: above a gesture-bar strip, 8 px
+      // from the bottom where there's none, or right down to it where the strip is below
+      // the page (this.strip: the strip on the page, from resize())
+      stripBottom() {
+        return innerHeight - (this.stripOffPage ? 0 : Math.max(8, this.strip));
       }
 
       // Whether the side columns fit in the play area's height (above buttonsBottom()),
@@ -2796,28 +2817,36 @@
       // between them and a playfield frameW wide, QUICK_BESIDE from them. Otherwise it's
       // beside the playfield, between it and that column, or above it.
       quickOutside(frameW) {
-        const { main, rightHand } = this.ui, room = main.getBoundingClientRect();
-        return !this.quickRow && this.playMiddle() + frameW / 2 + 8 + rightHand.offsetWidth + QUICK_BESIDE <= this.quickOutsideLeft();
+        return !this.quickRow && this.playMiddle() + frameW / 2 + 8 + this.ui.rightHand.offsetWidth + QUICK_BESIDE <= this.quickOutsideLeft();
       }
 
       // The highest the right side column may start, next to a playfield frameW wide (its
       // outline included; the playfield is centered in the play area): QUICK_CLEAR below
       // the quick settings buttons where the column comes within QUICK_BESIDE of them
       // sideways, otherwise the play area's top. Their column is outside it at the page's
-      // edge (see quickOutside()) or beside the playfield, at its top (see
-      // placeQuickSettings()); their row ends flush with the column's right, over it.
+      // edge (see quickOutside()) or beside the playfield, at its top; their row ends
+      // flush with the column's right, over it, 8 px above the playfield. (Where they'll
+      // be, that is: placeQuickSettings() moves them down from the page's corner, where
+      // they are while the layout is chosen, to the playfield's top.)
       rightColumnHighest(frameW) {
         const { main, rightHand } = this.ui;
         const room = main.getBoundingClientRect(), quick = document.getElementById('quick-settings').getBoundingClientRect();
         if (this.quickOutside(frameW)) return room.top;
-        const columnLeft = this.sideColumnLeft(rightHand, frameW), columnRight = columnLeft + rightHand.offsetWidth;
+        const top = this.frameTop(frameW);
         if (!this.quickRow) {
           const quickRight = this.playMiddle() + frameW / 2 + 8 + quick.width;
-          return columnLeft < quickRight + QUICK_BESIDE ? Math.max(room.top, Math.max(quick.top, room.top) + quick.height + QUICK_CLEAR) : room.top;
+          return this.sideColumnLeft(rightHand, frameW) < quickRight + QUICK_BESIDE
+            ? Math.max(room.top, Math.max(quick.top, top) + quick.height + QUICK_CLEAR) : room.top;
         }
-        // (in a row they end flush with the column's right, so it's under them, wherever
-        // they are while the layout is chosen: see placeQuickSettings())
-        return Math.max(room.top, quick.bottom + QUICK_CLEAR);
+        return Math.max(room.top, Math.max(quick.bottom, top - 8) + QUICK_CLEAR);
+      }
+
+      // The top of a playfield frameW wide (its outline included), centered in the play
+      // area: of the shape being tried while the layout is chosen (this.trialAspect: see
+      // chooseLayout()), or the view's
+      frameTop(frameW) {
+        const room = this.ui.main.getBoundingClientRect(), aspect = this.trialAspect || this.viewW / this.viewH;
+        return room.top + Math.max(0, room.height - ((frameW - 2 * OUTLINE) / aspect + 2 * OUTLINE)) / 2;
       }
 
       // Where a side column's top goes: with its top button (rotate left, Fire) level with
@@ -2827,10 +2856,15 @@
       columnTop(hand, frameW) {
         const { main, leftHand } = this.ui;
         const room = main.getBoundingClientRect(), middle = (room.top + room.bottom) / 2;
-        const shown = [...hand.children].filter((b) => b.offsetHeight > 0);
-        const topButton = hand === leftHand ? shown[0] : shown[shown.length - 1]; // (the right column is bottom up)
         const highest = hand === leftHand ? room.top : this.rightColumnHighest(frameW);
-        return Math.max(highest, Math.min(this.buttonsBottom() - hand.offsetHeight, middle - topButton.offsetHeight / 2));
+        return Math.max(highest, Math.min(this.buttonsBottom() - hand.offsetHeight, middle - this.topButton(hand).offsetHeight / 2));
+      }
+
+      // A side column's top button: rotate left (or the move pad) on the left, Fire on the
+      // right (that column is bottom up)
+      topButton(hand) {
+        const shown = [...hand.children].filter((b) => b.offsetHeight > 0);
+        return hand === this.ui.leftHand ? shown[0] : shown[shown.length - 1];
       }
 
       // Both side columns' tops (see columnTop()), their top buttons level with each other:
@@ -2838,10 +2872,10 @@
       // pushed up to fit), the other moves down to it, as far as it fits
       columnTops(frameW) {
         const { leftHand, rightHand } = this.ui;
-        const topButton = (hand) => { const shown = [...hand.children].filter((b) => b.offsetHeight > 0); return hand === leftHand ? shown[0] : shown[shown.length - 1]; };
         const hands = [leftHand, rightHand], tops = hands.map((hand) => this.columnTop(hand, frameW));
-        const middle = Math.max(...hands.map((hand, i) => tops[i] + topButton(hand).offsetHeight / 2));
-        return hands.map((hand, i) => Math.max(tops[i], Math.min(middle - topButton(hand).offsetHeight / 2, this.buttonsBottom() - hand.offsetHeight)));
+        const half = hands.map((hand) => this.topButton(hand).offsetHeight / 2);
+        const middle = Math.max(...tops.map((top, i) => top + half[i]));
+        return hands.map((hand, i) => Math.max(tops[i], Math.min(middle - half[i], this.buttonsBottom() - hand.offsetHeight)));
       }
 
       // Choose the layout, trying each in turn, and lay the page out with it: the
@@ -2874,6 +2908,7 @@
         const quick = document.getElementById('quick-settings');
         const atSidesFit = (aspect, small) => {
           this.setSides(true, small);
+          this.trialAspect = aspect;
           for (const quickRow of [false, true]) {
             // (the class and the flag both: the side columns' measurements go by the flag)
             this.quickRow = quickRow;
@@ -2903,7 +2938,8 @@
             touch.classList.toggle('two-row', twoRows);
             if (!this.buttonsFitAcross()) touch.classList.add('two-row');
             const belowRows = touch.classList.contains('two-row');
-            const below = this.buttonsFitAcross() ? { ...withFooter(() => this.fitFrame(aspect)), small, sides: false, belowRows } : null;
+            const belowFit = this.buttonsFitAcross() && withFooter(() => { const f = this.fitFrame(aspect); return f.ok ? f : null; });
+            const below = belowFit ? { ...belowFit, small, sides: false, belowRows } : null;
             touch.classList.remove('two-row');
             if (below) below.row = row(below, 'below');
             else row({ w: 0, h: 0 }, 'below');
@@ -2935,6 +2971,7 @@
         // (Buttons: Large never uses the small ones; Small always does, and never the
         // big ones).
         const upright = bestLayout(this.height / this.width, true);
+        this.trialAspect = null;
         this.rotated = this.viewShape === 'auto' ? area(upright) > UPRIGHT_GAIN * area(wide) : this.viewShape === 'tall';
         const chosen = this.rotated ? upright : wide;
         if (chosen.row) chosen.row.chosen = true;
@@ -2943,13 +2980,13 @@
         this.smallGain = chosen.smallGain;
 
         // Lay the page out with it
-        this.atSides = chosen.sides;
-        this.smallButtons = chosen.small;
+        this.atSides = !!chosen.sides;
+        this.smallButtons = !!chosen.small;
         this.quickRow = !!(this.atSides && chosen.quickRow);
         quick.classList.toggle('row', this.quickRow);
         this.setSides(this.atSides, this.smallButtons);
         if (!this.atSides && chosen.belowRows) touch.classList.add('two-row');
-        this.noFooter = chosen.noFooter;
+        this.noFooter = !!chosen.noFooter;
         setFooter(this.noFooter);
         return chosen;
       }
@@ -3098,8 +3135,7 @@
               const near = Math.hypot(x - Math.min(Math.max(x, pause.left), pause.right), y - Math.min(Math.max(y, pause.top), pause.bottom));
               const top = hyper.bottom + (hyper.top - fire.bottom);
               const footer = document.querySelector('footer');
-              const bottom = Math.min(footer.offsetHeight > 0 ? footer.getBoundingClientRect().top : Infinity,
-                innerHeight - (this.stripOffPage ? 0 : Math.max(8, this.gestureStrip())));
+              const bottom = Math.min(footer.offsetHeight > 0 ? footer.getBoundingClientRect().top : Infinity, this.stripBottom());
               if (near < r + 4 && top + pause.height <= bottom) {
                 shift += hyper.left + (hyper.width - pause.width) / 2 - pause.left;
                 touch.style.setProperty('--pause-shift', `${shift}px`);
@@ -3144,7 +3180,7 @@
           dy = Math.max(0, top - q.top);
         } else {
           dx = Math.min(0, right + 8 - q.left);
-          dy = q.left + dx >= right ? Math.max(0, top - q.top) : 0; // (only beside the game)
+          dy = q.left >= right ? Math.max(0, top - q.top) : 0; // (only beside the game)
         }
         quick.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : '';
       }

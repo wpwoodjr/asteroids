@@ -24,13 +24,18 @@ if (typeof WebSocket === 'undefined') {
   process.exit(2);
 }
 
-function freePort() {
-  return new Promise((resolve) => {
-    const srv = net.createServer().listen(0, '127.0.0.1', () => {
-      const { port } = srv.address();
-      srv.close(() => resolve(port));
-    });
+// Fixed ports, on this machine only (127.0.0.1): the web server's and the browser's
+// remote debugging. Fixed so that a device that asks about each new port that opens (as
+// Android's Linux terminal does) asks once. Set these variables to use others.
+const SERVER_PORT = Number(process.env.ASTEROIDS_SERVER_PORT) || 8765;
+const DEBUG_PORT = Number(process.env.ASTEROIDS_DEBUG_PORT) || 9222;
+// The port, once it's free: a run just before may still be letting go of it
+async function freePort(port) {
+  const free = () => new Promise((resolve) => {
+    const srv = net.createServer().once('error', () => resolve(false)).listen(port, '127.0.0.1', () => srv.close(() => resolve(true)));
   });
+  for (const end = Date.now() + 5000; Date.now() < end; await sleep(200)) if (await free()) return port;
+  throw new Error(`Port ${port} is in use (another test run or tool?). Set ASTEROIDS_SERVER_PORT or ASTEROIDS_DEBUG_PORT to use another.`);
 }
 
 async function waitFor(fn, timeoutMs, what) {
@@ -46,7 +51,7 @@ async function waitFor(fn, timeoutMs, what) {
 }
 
 async function startServer() {
-  const port = await freePort();
+  const port = await freePort(SERVER_PORT);
   const proc = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', root], { stdio: 'ignore' });
   const base = `http://127.0.0.1:${port}`;
   await waitFor(async () => (await fetch(`${base}/asteroids.html`)).ok, 10000, 'web server');
@@ -54,7 +59,7 @@ async function startServer() {
 }
 
 async function launchBrowser() {
-  const port = await freePort();
+  const port = await freePort(DEBUG_PORT);
   const profile = mkdtempSync(path.join(tmpdir(), 'asteroids-test-'));
   // --mute-audio: the game's sounds still play inside the page (the sound tests examine
   // them) but never reach the speakers. Without it, tests run on a device with a sound
@@ -128,6 +133,7 @@ const TESTS = {
   styles: pageTest('styles.js'),
   fullscreen: async (ctx) => (await import('./cdp/fullscreen.mjs')).default(ctx),
   layout: async (ctx) => (await import('./cdp/layout.mjs')).default(ctx),
+  gestures: async (ctx) => (await import('./cdp/gestures.mjs')).default(ctx),
   pwa: async (ctx) => (await import('./cdp/pwa.mjs')).default(ctx)
 };
 

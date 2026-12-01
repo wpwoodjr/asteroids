@@ -738,5 +738,30 @@ export default async function ({ send, ev, base, sleep }) {
     looks.push(await ev(look));
   }
   ok('790x411: the same layout after 1280x800 as after 443x746', looks[0] === looks[1], looks.join(' vs '));
+
+  // With the buttons at the sides on a phone held upright (Place: Sides), the playfield
+  // is short and the quick settings go down to its top: the right column stays below
+  // them, whatever the controls
+  const game = 'window.__asteroidsGameInstance';
+  const overlaps = `(() => { const rect = (e) => e.getBoundingClientRect();
+    const quick = [...document.querySelectorAll('#quick-settings .quick-btn')].filter((e) => e.offsetHeight).map(rect);
+    return [...document.querySelectorAll('#touch-controls button')].filter((e) => e.offsetHeight && getComputedStyle(e).visibility !== 'hidden')
+      .filter((e) => { const r = rect(e); return quick.some((q) => Math.min(q.right, r.right) > Math.max(q.left, r.left) && Math.min(q.bottom, r.bottom) > Math.max(q.top, r.top)); })
+      .map((e) => e.id); })()`;
+  await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 3, mobile: true });
+  await ev(`${game}.setLayoutChoice('buttonPlace', 'sides')`);
+  for (const mode of ['buttons', 'gestures', 'aim']) {
+    await ev(`${game}.setControls('${mode}', false)`);
+    await sleep(300);
+    const hit = await ev(overlaps);
+    ok(`Place: Sides, 360x740 (${mode}): no touch button over the quick settings`, (await ev(`${game}.atSides`)) && hit.length === 0, hit.join());
+  }
+  // A window too small for any layout leaves the page as it was (not half laid out)
+  const sideTops = `JSON.stringify([...document.querySelectorAll('#touch-controls > div')].map((h) => [h.style.left, h.style.top]).concat([${game}.atSides]))`;
+  const laidOut = await ev(sideTops);
+  await send('Emulation.setDeviceMetricsOverride', { width: 120, height: 90, deviceScaleFactor: 1, mobile: true });
+  await sleep(400);
+  ok('too small for any layout: the page stays as it was', (await ev(sideTops)) === laidOut, `${await ev(sideTops)} vs ${laidOut}`);
+  await ev(`${game}.setLayoutChoice('buttonPlace', 'auto'); ${game}.setControls('buttons', false)`);
   return out;
 }

@@ -81,7 +81,7 @@ const hideMenus = `document.querySelectorAll('[id^=screen-]').forEach((o) => o.c
 const STATES = {
   start: '0',
   'start-gravity': `${g}.toggleGravity()`,
-  settings: `document.getElementById('btn-start-settings').click()`,
+  settings: `document.getElementById('btn-quick-settings').click()`,
   pause: `${g}.startGame(); ${g}.togglePause()`,
   'pause-muted': `${g}.startGame(); ${g}.togglePause(); ${g}.setAudioMuted(true)`,
   gameover: `(() => { const g = ${g}; g.startGame(); g.ufo = null; g.ufoSpawnTimer = 1e9; g.lives = 1;

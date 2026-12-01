@@ -92,10 +92,10 @@ window.addEventListener('load', () => setTimeout(() => {
     g.startGame(); g.ufoSpawnTimer = 1e9;
     ok('auto: the first game starts in Classic, with no hint', name() === 'Classic' && g.paletteHint === '', name());
     g.createWave(2);
-    ok('auto: Neon at wave 2, with a hint', name() === 'Neon' && /^NEON PALETTE - (PRESS C TO CHANGE|CHANGE IT IN SETTINGS)$/.test(g.paletteHint), g.paletteHint);
+    ok('auto: Neon at wave 2, with a hint', name() === 'Neon' && /^NEON THEME - (PRESS C TO CHANGE|CHANGE IT IN SETTINGS)$/.test(g.paletteHint), g.paletteHint);
     g.render();
     g.createWave(3);
-    ok('auto: Nebula at wave 3, with a hint', name() === 'Nebula' && g.paletteHint.startsWith('NEBULA PALETTE'), g.paletteHint);
+    ok('auto: Nebula at wave 3, with a hint', name() === 'Nebula' && g.paletteHint.startsWith('NEBULA THEME'), g.paletteHint);
     g.createWave(4);
     ok('auto: stays Nebula after that, with no hint', name() === 'Nebula' && g.paletteHint === '');
 
@@ -122,16 +122,19 @@ window.addEventListener('load', () => setTimeout(() => {
     ok('picked: the palette no longer changes with the waves', name() === picked && g.paletteHint === '', name());
     g.paletteChosen = false; g.paletteReached = 0; g.setTheme(0); g.persistSettings();
 
-    // The quick settings buttons at the top right: the palette (the ship in the palette's
-    // ship color, or Nebula's starfighter) and sound (a speaker, crossed out when muted)
-    const paletteBtn = document.getElementById('btn-theme'), soundBtn = document.getElementById('btn-audio');
-    const shipIcon = document.querySelector('#theme-indicator path'), art = document.getElementById('theme-ship-art');
-    ok('quick settings: the palette button shows the ship in its color',
-       /^M[-\d. L]+Z$/.test(shipIcon.getAttribute('d')) && shipIcon.getAttribute('stroke') === THEMES[0].ship && art.classList.contains('hidden'));
-    paletteBtn.click();
-    ok('quick settings: the palette button picks the next palette', currentThemeIdx === 1 && g.paletteChosen && shipIcon.getAttribute('stroke') === THEMES[1].ship);
-    g.setTheme(THEMES.findIndex((t) => t.realistic));
-    ok('quick settings: in Nebula it shows the starfighter', !art.classList.contains('hidden') && document.getElementById('theme-indicator').classList.contains('hidden') && art.width > 0);
+    // The quick settings buttons at the top right: Settings (a gear: the palette is
+    // there), which pauses a game, and sound (a speaker, crossed out when muted)
+    const settingsBtn = document.getElementById('btn-quick-settings'), soundBtn = document.getElementById('btn-audio');
+    const settingsOpen = () => !document.getElementById('screen-settings').classList.contains('hidden');
+    g.startGame();
+    settingsBtn.click();
+    ok('quick settings: the gear pauses the game and opens Settings', g.state === 'PAUSED' && settingsOpen());
+    document.getElementById('btn-settings-palette').click();
+    ok('quick settings: the palette is picked there', currentThemeIdx === 1 && g.paletteChosen);
+    document.getElementById('btn-settings-ok').click();
+    ok('quick settings: closing Settings leaves the game paused', g.state === 'PAUSED' && !settingsOpen() &&
+      !document.getElementById('screen-pause').classList.contains('hidden'));
+    g.togglePause(); g.togglePause();
     g.setTheme(0);
     const wasMuted = g.sound.muted, speaker = () => getComputedStyle(soundBtn.querySelector('.sound-off')).display !== 'none';
     soundBtn.click();

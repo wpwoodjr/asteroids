@@ -51,7 +51,7 @@ window.addEventListener('load', () => setTimeout(() => {
       g.startGame();
       Math.random = mathRandom;
       const held = { ArrowLeft: false, ArrowRight: false, ArrowUp: false };
-      let frames = 0, pauses = 0, gravityTries = 0, gravityChanged = false, saucers = 0;
+      let frames = 0, pauses = 0, saucers = 0;
       const spawnUfo = g.spawnUfo;
       g.spawnUfo = function () { saucers++; return spawnUfo.call(this); };
       while (g.state !== 'GAMEOVER' && frames < 200000) {
@@ -81,13 +81,8 @@ window.addEventListener('load', () => setTimeout(() => {
         if (aligned && pick() < 0.3) press('Space', ' ');
         if (pick() < 0.0003) press('ShiftLeft', 'Shift');
         if (pick() < 0.002 && g.state === 'PLAYING') { press('KeyP', 'p'); press('KeyP', 'p'); pauses++; }
-        // Gravity can't be changed during a game, playing or paused
-        if (frames === 400) { press('KeyG', 'g'); gravityTries++; gravityChanged ||= g.gravityLevel !== 1; }
-        if (frames === 1000) {
-          press('KeyP', 'p'); pauses++;
-          press('KeyG', 'g'); gravityTries++; gravityChanged ||= g.gravityLevel !== 1;
-          press('KeyP', 'p');
-        }
+        // (G is no key: gravity is changed in Settings)
+        if (frames === 400) press('KeyG', 'g');
         if (frames === 300 || frames === 1300) press('ShiftLeft', 'Shift');
         // Mostly ~60 fps with jitter, sometimes 120 fps, now and then a hitch
         const r = pick();
@@ -95,7 +90,7 @@ window.addEventListener('load', () => setTimeout(() => {
       }
       ok('a whole game was played', g.state === 'GAMEOVER', `${frames} frames, ${pauses} pauses, ${saucers} saucers, wave ${g.wave}, score ${g.score}`);
       ok('long enough to meet saucers', saucers > 0);
-      ok('G did nothing during the game', gravityTries === 2 && !gravityChanged);
+      ok('G did nothing during the game', g.gravityLevel === 1);
       const original = snapshot();
       const rec = g.lastGame;
       const events = rec.events.map((e) => e % 8);
@@ -127,10 +122,10 @@ window.addEventListener('load', () => setTimeout(() => {
       g.startReplay(rec, 'LAST GAME');
       const level = g.gravityLevel;
       for (let i = 0; i < 30; i++) frame(16.7);
-      press('KeyG', 'g');
+      g.toggleGravity(); g.togglePractice();
       press('KeyM', 'm'); press('KeyM', 'm');
       const settings = JSON.parse(localStorage.getItem('asteroids_settings'));
-      ok('G does nothing during a replay', g.gravityLevel === level);
+      ok("Gravity and Practice can't be changed during a replay", g.gravityLevel === level && !g.practiceOn && !g.practice);
       ok("muting during a replay saves the player's gravity, not the replay's", settings.gravity === gravityBefore);
       press('KeyP', 'p');
       ok('P pauses a replay', g.state === 'PAUSED' && g.replay);

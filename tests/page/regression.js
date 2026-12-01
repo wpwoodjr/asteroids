@@ -157,32 +157,29 @@ window.addEventListener('load', () => setTimeout(() => {
     g.setGravityLevel(gravity, false);
     g.togglePause();
 
-    // Browser shortcuts and held toggle keys (gravity is set between games: here on the
-    // start screen)
+    // Browser shortcuts and held toggle keys (here on the start screen)
     const stateBefore = g.state;
     g.state = 'START';
-    const gravityBefore = g.gravityLevel, themeBefore = currentThemeIdx;
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', key: 'g', ctrlKey: true }));
+    const gravityBefore = g.gravityLevel, themeBefore = currentThemeIdx, chosenBefore = g.paletteChosen;
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC', key: 'c', metaKey: true }));
-    ok('Ctrl/Cmd shortcuts are left to the browser', g.gravityLevel === gravityBefore && currentThemeIdx === themeBefore);
-    key('keydown', 'KeyG', 'g');
-    const gravityPressed = g.gravityLevel;
-    key('keydown', 'KeyG', 'g', true); key('keydown', 'KeyG', 'g', true);
-    ok('holding G changes gravity once', gravityPressed !== gravityBefore && g.gravityLevel === gravityPressed);
-    g.setGravityLevel(gravityBefore, false); g.persistSettings();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC', key: 'c', ctrlKey: true }));
+    ok('Ctrl/Cmd shortcuts are left to the browser', currentThemeIdx === themeBefore);
+    key('keydown', 'KeyC', 'c');
+    const themePressed = currentThemeIdx;
+    key('keydown', 'KeyC', 'c', true); key('keydown', 'KeyC', 'c', true);
+    ok('holding C changes the palette once', themePressed !== themeBefore && currentThemeIdx === themePressed);
+    g.setTheme(themeBefore); g.paletteChosen = chosenBefore; g.persistSettings();
     // Ctrl+Shift+D opens and closes the diagnostics panel
     const ctrlShiftD = () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', key: 'D', ctrlKey: true, shiftKey: true, cancelable: true }));
     ctrlShiftD();
     const diagOpened = !!document.getElementById('diagnostics');
     ctrlShiftD();
     ok('Ctrl+Shift+D opens the diagnostics panel, and closes it', diagOpened && !document.getElementById('diagnostics'));
-    // ...but not during a game, playing or paused: its scores go on the list for the
-    // gravity it started with
-    for (const state of ['PLAYING', 'PAUSED']) {
+    // There's no gravity key (it's in Settings)
+    for (const state of ['START', 'PLAYING', 'PAUSED']) {
       g.state = state;
       key('keydown', 'KeyG', 'g'); key('keyup', 'KeyG', 'g');
-      g.toggleGravity();
-      ok(`G does nothing during a game (${state.toLowerCase()})`, g.gravityLevel === gravityBefore);
+      ok(`G does nothing (${state.toLowerCase()})`, g.gravityLevel === gravityBefore);
     }
     g.state = stateBefore;
 

@@ -11,6 +11,12 @@ export default async function ({ send, ev, base, sleep }) {
     ['phone', 883, 796, 2.4375],
     ['desktop', 1280, 800, 1]
   ];
+  // (these are the rotate and thrust buttons' layouts: Settings: Controls: Buttons, saved
+  // as the player's choice, the move pad being the default)
+  const buttonsChosen = `localStorage.setItem('asteroids_settings', JSON.stringify({ controls: 'buttons' }))`;
+  await send('Page.navigate', { url: `${base}/asteroids.html` });
+  await sleep(1000);
+  await ev(buttonsChosen);
   for (const [label, width, height, scale, upright = false] of sizes) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: width < 1000 });
     await send('Page.navigate', { url: `${base}/asteroids.html` });
@@ -444,7 +450,7 @@ export default async function ({ send, ev, base, sleep }) {
   // smaller than below, so they go below
   await send('Emulation.setDeviceMetricsOverride', { width: 883, height: 640, deviceScaleFactor: 2.4375, mobile: true });
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 32 } });
-  await ev(`localStorage.setItem('asteroids_settings', JSON.stringify({ layout: { landscape: { buttonSize: 'large' } } }))`);
+  await ev(`localStorage.setItem('asteroids_settings', JSON.stringify({ controls: 'buttons', layout: { landscape: { buttonSize: 'large' } } }))`);
   await send('Page.navigate', { url: `${base}/asteroids.html` });
   await sleep(2500);
   const ps = await ev(`(() => { const g = window.__asteroidsGameInstance, t = document.getElementById('touch-controls');
@@ -452,12 +458,12 @@ export default async function ({ send, ev, base, sleep }) {
   ok('buttons below when that\'s even slightly bigger (large buttons, 883x640 with a gesture strip)',
     !ps.sides && !ps.small && ps.gain < 1, JSON.stringify(ps));
   // A Shape saved as Portrait (its old name) is taken as Tall
-  await ev(`localStorage.setItem('asteroids_settings', JSON.stringify({ layout: { landscape: { viewShape: 'portrait' } } }))`);
+  await ev(`localStorage.setItem('asteroids_settings', JSON.stringify({ controls: 'buttons', layout: { landscape: { viewShape: 'portrait' } } }))`);
   await send('Page.navigate', { url: `${base}/asteroids.html` });
   await sleep(2500);
   ok('a Shape saved as Portrait is taken as Tall', await ev(`window.__asteroidsGameInstance.viewShape === 'tall' && window.__asteroidsGameInstance.rotated`));
   await ev(`window.__asteroidsGameInstance.setLayoutChoice('viewShape', 'auto')`);
-  await ev(`localStorage.removeItem('asteroids_settings')`);
+  await ev(buttonsChosen);
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
 
   // The diagnostics panel (triple-tap a menu's title: here the start screen's) shows a

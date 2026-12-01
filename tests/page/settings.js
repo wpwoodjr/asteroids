@@ -13,11 +13,14 @@ window.addEventListener('load', () => setTimeout(() => {
       g.setTheme(0); g.cycleTheme(); g.cycleTheme(); // Nebula
       g.toggleAudio();                      // muted
       g.toggleGravity();                    // on (between games, as now)
+      g.togglePractice();                   // on
       const saved = JSON.parse(localStorage.getItem('asteroids_settings'));
-      ok('settings saved', saved && saved.palette === 'Nebula' && saved.muted === true && saved.gravity === 1);
+      ok('settings saved', saved && saved.palette === 'Nebula' && saved.muted === true && saved.gravity === 1 && saved.practice === true);
     } else {
       ok('palette restored (Nebula)', THEMES[currentThemeIdx].name === 'Nebula' && document.querySelector('[data-theme-name]').textContent === 'NEBULA');
       ok('a restored palette counts as picked', g.paletteChosen === true);
+      ok('practice restored (on), and the start screen says so', g.practiceOn && !g.practice &&
+        [...document.querySelectorAll('[data-practice-status]')].every((s) => s.textContent === 'ON'));
       const themeName = () => THEMES[currentThemeIdx].name;
       const fromSaved = (palette) => {
         localStorage.setItem('asteroids_settings', JSON.stringify({ ...loadSettings(), palette }));

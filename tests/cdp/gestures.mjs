@@ -12,9 +12,7 @@ export default async function ({ send, ev, base, sleep }) {
 
   const g = 'window.__asteroidsGameInstance';
   const shown = (id) => ev(`document.getElementById('${id}').offsetHeight > 0`);
-  ok('the move pad by default', (await ev(`${g}.controls`)) === 'gestures' && (await shown('btn-touch-turn')) && !(await shown('btn-touch-left')) && !(await shown('btn-touch-thrust')));
-  await ev(`${g}.setControls('buttons')`);
-  ok('buttons: no move pad', !(await shown('btn-touch-turn')) && (await shown('btn-touch-left')) && (await shown('btn-touch-thrust')));
+  ok('buttons by default: no move pad', (await ev(`${g}.controls`)) === 'buttons' && !(await shown('btn-touch-turn')) && (await shown('btn-touch-left')) && (await shown('btn-touch-thrust')));
   await ev(`document.getElementById('btn-settings-controls').click()`);
   ok('Settings: Controls switches to the move pad, and says so (MOVE PAD)', (await ev(`${g}.gestureControls`)) && (await shown('btn-touch-turn'))
     && !(await shown('btn-touch-left')) && !(await shown('btn-touch-right')) && !(await shown('btn-touch-thrust'))
@@ -294,7 +292,7 @@ export default async function ({ send, ev, base, sleep }) {
     && !(await shown('btn-touch-turn')) && JSON.stringify(await keys()).includes('"left":false,"right":false,"thrust":false'));
   ok('back to buttons: no aim dial', (await ev(`document.getElementById('aim-dial').classList.contains('hidden')`)) && (await ev(`${g}.dial`)) === null);
   ok('buttons are saved', (await ev(`JSON.parse(localStorage.getItem('asteroids_settings')).controls`)) === 'buttons');
-  // ...and kept when the page is opened again, though the move pad is the default
+  // ...and kept when the page is opened again (as the move pad would be)
   await send('Page.navigate', { url: `${base}/asteroids.html` });
   await sleep(2500);
   ok('buttons are kept on reopening', (await ev(`${g}.controls`)) === 'buttons' && (await shown('btn-touch-left')) && !(await shown('btn-touch-turn')));

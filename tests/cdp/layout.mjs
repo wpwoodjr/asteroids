@@ -374,14 +374,12 @@ export default async function ({ send, ev, base, sleep }) {
   const pm0 = await ev(layoutNow);
   await ev(`document.getElementById('btn-button-size').click(); document.getElementById('btn-button-size').click()`);
   const pmSmall = await ev(layoutNow);
-  ok('pause menu: no Gravity (it is set between games)', await ev(`!document.querySelector('#screen-pause [data-gravity-toggle]')`));
-  // More Settings opens Settings, where Gravity is dimmed during a game (it has its own
-  // scores), and the layout choices are
-  ok('pause menu: More Settings opens Settings, Gravity dimmed', await ev(`(() => {
+  ok('pause menu: no Gravity (it is set on the start screen)', await ev(`!document.querySelector('#screen-pause [data-gravity-toggle]')`));
+  // More Settings opens Settings, with the layout choices (and no Gravity)
+  ok('pause menu: More Settings opens Settings', await ev(`(() => {
     document.getElementById('btn-pause-settings').click();
-    const open = !document.getElementById('screen-settings').classList.contains('hidden'), b = document.getElementById('btn-settings-gravity');
-    const level = window.__asteroidsGameInstance.gravityLevel; b.click();
-    const r = open && b.disabled && window.__asteroidsGameInstance.gravityLevel === level && !!document.querySelector('#screen-settings #btn-view-shape');
+    const open = !document.getElementById('screen-settings').classList.contains('hidden');
+    const r = open && !document.querySelector('#screen-settings [data-gravity-toggle]') && !!document.querySelector('#screen-settings #btn-view-shape');
     document.getElementById('btn-settings-ok').click();
     return r && window.__asteroidsGameInstance.state === 'PAUSED';
   })()`));

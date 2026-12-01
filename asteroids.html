@@ -103,7 +103,7 @@
       position: fixed; z-index: 50; display: flex; flex-direction: column; gap: 0.5rem;
       top: max(0.5rem, env(safe-area-inset-top)); right: max(round(1.8vw, 1px), env(safe-area-inset-right));
     }
-    #quick-settings.row { flex-direction: row-reverse; } /* (palette, sound, fullscreen, left to right) */
+    #quick-settings.row { flex-direction: row-reverse; } /* (settings, sound, fullscreen, left to right) */
     .quick-btn {
       width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;
       border: 1px solid var(--gray-700); border-radius: 0.5rem; background-color: rgba(23, 23, 23, 0.6);
@@ -111,8 +111,6 @@
     }
     .quick-btn:hover, .quick-btn:active { opacity: 1; border-color: var(--gray-400); }
     .quick-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    #theme-indicator { width: 28px; height: 20px; }
-    #theme-ship-art { width: 28px; height: 21px; }
     #btn-fullscreen .fs-exit, #btn-audio .sound-off { display: none; }
     #btn-fullscreen.on .fs-enter, #btn-audio.muted .sound-on { display: none; }
     #btn-fullscreen.on .fs-exit, #btn-audio.muted .sound-off { display: inline; }
@@ -220,7 +218,8 @@
     .score-table .bonus { color: var(--green-400); padding-top: 0.25rem; border-top: 1px solid var(--gray-800); }
     .score-table .pts { font-family: 'Press Start 2P', monospace; color: var(--yellow-400); }
     .score-table .bonus .pts { color: inherit; }
-    .gravity-note { margin-top: 0.75rem; font-size: 0.75rem; line-height: 1rem; color: var(--gray-400); }
+    .play-group > .game-choices { margin-top: 0.75rem; gap: 0.5rem; }
+    .game-choices .btn { font-size: 0.625rem; line-height: 0.875rem; padding: 0.375rem 0.625rem; white-space: nowrap; }
     .menu-settings { margin-top: 1rem; }
     /* (the high score and the Hall of Fame button side by side, or one above the other,
        centered, when they don't fit) */
@@ -495,8 +494,9 @@
   <div id="safe-area-probe"></div>
 
   <!-- Quick settings, at the top right of the page (over the playfield where it reaches
-       there): fullscreen, sound and the color palette, also in Settings. A column, or a
-       row (palette, sound, fullscreen) where the column would crowd the touch buttons. -->
+       there): fullscreen, sound (both also in Settings) and Settings itself, which pauses a
+       game. A column, or a row (settings, sound, fullscreen) where the column would crowd
+       the touch buttons. -->
   <div id="quick-settings">
     <button id="btn-fullscreen" class="quick-btn" aria-label="Fullscreen (F)">
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -511,12 +511,12 @@
         <path class="sound-off" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/>
       </svg>
     </button>
-    <button id="btn-theme" class="quick-btn" aria-label="Color palette (C)">
-      <!-- The ship, in the palette's ship color, or Nebula's starfighter (drawn by setTheme) -->
-      <svg id="theme-indicator" viewBox="-13 -10 28 20" aria-hidden="true">
-        <path fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round"/>
+    <button id="btn-quick-settings" data-settings class="quick-btn" aria-label="Settings">
+      <!-- A gear -->
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
       </svg>
-      <canvas id="theme-ship-art" class="hidden" aria-hidden="true"></canvas>
     </button>
   </div>
 
@@ -546,11 +546,16 @@
             INSERT COIN / PLAY
           </button>
           <p class="hint">PRESS SPACEBAR OR CLICK TO START</p>
-          <!-- Which it is (gravity has its own scores; it's set in Settings) -->
-          <p class="gravity-note font-arcade">GRAVITY: <span data-gravity-status class="status dim">OFF</span></p>
-          <!-- (the ship can't be lost: for trying the controls; hidden for now, so End
-               Practice in the pause menu never shows either) -->
-          <button id="btn-start-practice" class="hidden btn btn-outline">PRACTICE</button>
+          <!-- Gravity (it has its own scores) and Practice for the next game: set here only,
+               between games (see toggleGravity()) -->
+          <div class="button-row game-choices">
+            <button id="btn-start-gravity" data-gravity-toggle class="btn btn-outline">
+              GRAVITY: <span data-gravity-status class="status dim">OFF</span>
+            </button>
+            <button id="btn-start-practice" data-practice-toggle class="btn btn-outline">
+              PRACTICE: <span data-practice-status class="status dim">OFF</span>
+            </button>
+          </div>
           <button id="btn-start-replay-best" class="hidden btn btn-gold">
             ▶ WATCH BEST GAME <span data-replay-score></span>
           </button>
@@ -597,7 +602,6 @@
         </div>
         <div class="button-row menu-settings">
           <button id="btn-start-help" data-help class="btn btn-outline">HOW TO PLAY</button>
-          <button id="btn-start-settings" data-settings class="btn btn-outline">SETTINGS</button>
         </div>
 
         </div>
@@ -614,8 +618,8 @@
           <button id="btn-restart-from-pause" class="btn btn-outline">
             RESTART (R)
           </button>
-          <!-- (in practice, back to the start screen) -->
-          <button id="btn-end-practice" class="hidden btn btn-outline">END PRACTICE</button>
+          <!-- (the game is dropped: see toStartScreen()) -->
+          <button id="btn-pause-start-screen" class="btn btn-outline">START SCREEN</button>
           <!-- (only where fullscreen can be turned on and off: see canToggleFullscreen()) -->
           <button id="btn-pause-fullscreen" data-fullscreen-toggle class="btn btn-setting">
             FULLSCREEN: <span id="fullscreen-status" data-fullscreen-status class="status dim">OFF</span>
@@ -688,7 +692,8 @@
             ★ BEST GAME <span data-replay-score></span>
           </button>
         </div>
-        <button id="btn-game-over-settings" data-settings class="btn btn-outline">SETTINGS</button>
+        <!-- (where Gravity and Practice are set: see toStartScreen()) -->
+        <button id="btn-game-over-start-screen" class="btn btn-outline">START SCREEN</button>
         </div>
       </div>
 
@@ -710,21 +715,21 @@
                 <li><span class="key">S / ↓ / SHIFT</span> : Hyperspace</li>
                 <li><span class="key">P / ESC</span> : Pause / Resume</li>
                 <li><span class="key">M</span> : Mute Audio</li>
-                <li><span class="key">C</span> : Color Palette</li>
-                <li><span class="key">G</span> : Gravity Mode</li>
+                <li><span class="key">C</span> : Theme</li>
                 <li id="help-fullscreen-key"><span class="key">F</span> : Fullscreen</li>
               </ul>
               <p class="help-note">Mouse: left click fires, hold the right button to thrust.</p>
             </div>
             <div>
               <h4>TOUCH CONTROLS</h4>
-              <p class="help-note">MOVE pad: touch its middle to thrust, and slide left or right to turn too; touch either side just to turn. Settings: Controls switches to an AIM pad (touch its ring to point the ship, its middle to thrust) or to rotate and thrust BUTTONS.</p>
+              <p class="help-note">BUTTONS on the left rotate and thrust. In Settings (the gear at the top right), Controls switches to a MOVE pad (touch its middle to thrust, and slide left or right to turn too; touch either side just to turn) or an AIM pad (touch its ring to point the ship, its middle to thrust).</p>
             </div>
             <div class="help-tips">
               <h4>PRO SURVIVAL TIPS</h4>
               <p>
                 • Arcade Inertia: Your ship keeps drifting after you let go of thrust and only slowly coasts to a stop (no friction in Gravity Mode). To brake fast, rotate 180° and counter-thrust.<br>
-                • Gravity Mode [G, or Gravity in Settings]: a planet in the middle pulls on everything. Slingshot around it, and shoot asteroids before they fall in: each one it swallows costs you its points! It's set between games, and has its own Hall of Fame.<br>
+                • Gravity Mode (on the start screen): a planet in the middle pulls on everything. Slingshot around it, and shoot asteroids before they fall in: each one it swallows costs you its points! It has its own Hall of Fame.<br>
+                • Practice (on the start screen): your ship can't be lost, to try the controls. Practice games aren't kept; Start Screen in the pause menu ends one.<br>
                 • Hyperspace is a gamble: you vanish for a moment and reappear at random, and the jump can destroy your ship. It's riskier when few asteroids remain.<br>
                 • Small saucers are deadly accurate: destroy them before they line up a shot!<br>
                 • Watch your own shots: they wrap around the screen and can hit your ship. Saucer shots smash asteroids too.<br>
@@ -786,21 +791,17 @@
             <button id="btn-close-settings" class="btn-close">✕</button>
           </div>
           <div class="settings-list">
-            <!-- (dimmed during a game: gravity has its own scores, so it's set between games) -->
-            <button id="btn-settings-gravity" data-gravity-toggle class="btn btn-setting">
-              GRAVITY: <span data-gravity-status class="status dim">OFF</span>
-            </button>
-            <button id="btn-settings-sound" data-sound-toggle class="btn btn-setting">
-              SOUND: <span data-sound-status class="status lit">ON</span>
-            </button>
             <!-- (only where fullscreen can be turned on and off) -->
             <button id="btn-settings-fullscreen" data-fullscreen-toggle class="btn btn-setting">
               FULLSCREEN: <span data-fullscreen-status class="status dim">OFF</span>
             </button>
-            <button id="btn-settings-palette" class="btn btn-setting">
-              PALETTE: <span data-theme-name class="status lit">CLASSIC</span>
+            <button id="btn-settings-sound" data-sound-toggle class="btn btn-setting">
+              SOUND: <span data-sound-status class="status lit">ON</span>
             </button>
-            <!-- Buttons, or gestures: a move pad (slide to turn and thrust) -->
+            <button id="btn-settings-palette" class="btn btn-setting">
+              THEME: <span data-theme-name class="status lit">CLASSIC</span>
+            </button>
+            <!-- Buttons, the move pad or the aim pad (see CONTROLS) -->
             <button id="btn-settings-controls" class="btn btn-setting">
               CONTROLS: <span data-controls-status class="status lit">BUTTONS</span>
             </button>
@@ -1377,7 +1378,7 @@
       ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'thrust', KeyW: 'thrust',
       Space: 'fire', KeyJ: 'fire', ArrowDown: 'hyperspace', KeyS: 'hyperspace', ShiftLeft: 'hyperspace', ShiftRight: 'hyperspace'
     };
-    const TOGGLE_KEYS = { m: 'toggleAudio', c: 'cycleTheme', g: 'toggleGravity', f: 'toggleFullscreen' };
+    const TOGGLE_KEYS = { m: 'toggleAudio', c: 'cycleTheme', f: 'toggleFullscreen' };
 
     // The ship's outline, as in the arcade original: a flat crossbar at the back, set
     // forward of the swept-back wing tips. Nose along +x, in world units. Drawn in play,
@@ -1425,8 +1426,8 @@
 
     // Settings: Controls, in the order the button goes through them: rotate and thrust
     // buttons, the move pad (a thumb stick), or the aim dial (see bindGestures()). The move
-    // pad until the player picks one (the choice is always saved, so it stays theirs)
-    const CONTROLS = ['buttons', 'gestures', 'aim'], DEFAULT_CONTROLS = 'gestures';
+    // buttons until the player picks one (the choice is always saved, so it stays theirs)
+    const CONTROLS = ['buttons', 'gestures', 'aim'], DEFAULT_CONTROLS = 'buttons';
     // The aim dial: its size (times the round button in its place, which is what the
     // layout goes by), its inner circle, where it thrusts (of the way out), how far off
     // its edge a finger landing still counts (px), and how far it's moved right and up
@@ -2256,7 +2257,10 @@
 
         // Game State
         this.state = 'START';
-        this.gravityLevel = 0; // 0 = OFF, 1 = ON (set between games: see toggleGravity())
+        this.gravityLevel = 0; // 0 = OFF, 1 = ON (see toggleGravity())
+        // Practice: the setting (practiceOn), and whether the game going on is one
+        this.practiceOn = false;
+        this.practice = false;
         this.art = new RealisticArt(); // (Nebula's drawing)
         this.pageTops = loadPageTops(); // where the page is on the screen, for each setup (see gestureStrip())
         this.measuredNow = new Set(); // (the setups measured by a tap this visit, not just loaded)
@@ -2392,7 +2396,6 @@
           button.addEventListener('click', () => this.toggleFullscreen());
         }
         document.getElementById('btn-audio').addEventListener('click', () => this.toggleAudio());
-        document.getElementById('btn-theme').addEventListener('click', () => this.cycleTheme());
         document.addEventListener('fullscreenchange', () => {
           this.resize();
           this.updateFullscreenAvailability();
@@ -2408,23 +2411,23 @@
 
         for (const button of document.querySelectorAll('[data-help]')) button.addEventListener('click', () => openPanel('screen-help'));
         for (const id of ['btn-close-help', 'btn-help-ok']) document.getElementById(id).addEventListener('click', closePanel('screen-help'));
-        // Settings. Gravity can be changed only between games (it has its own scores):
-        // during one it's dimmed.
+        // Settings (the quick settings gear, or More Settings when paused): opened during a
+        // game, it pauses it
         for (const button of document.querySelectorAll('[data-settings]')) {
           button.addEventListener('click', () => {
-            document.getElementById('btn-settings-gravity').disabled = !this.canChangeGravity();
+            if (this.state === 'PLAYING') this.togglePause();
             openPanel('screen-settings');
           });
         }
+        for (const button of document.querySelectorAll('[data-practice-toggle]')) button.addEventListener('click', () => this.togglePractice());
         for (const id of ['btn-close-settings', 'btn-settings-ok']) document.getElementById(id).addEventListener('click', closePanel('screen-settings'));
         document.getElementById('btn-settings-palette').addEventListener('click', () => this.cycleTheme());
         document.getElementById('btn-settings-controls').addEventListener('click', () => this.setControls(CONTROLS[(CONTROLS.indexOf(this.controls) + 1) % CONTROLS.length]));
 
         document.getElementById('btn-start-game').addEventListener('click', () => this.startGame());
         document.getElementById('btn-resume-game').addEventListener('click', () => this.togglePause());
-        document.getElementById('btn-start-practice').addEventListener('click', () => this.startGame(true));
-        document.getElementById('btn-end-practice').addEventListener('click', () => this.endPractice());
-        document.getElementById('btn-restart-from-pause').addEventListener('click', () => this.startGame(this.practice));
+        for (const id of ['btn-pause-start-screen', 'btn-game-over-start-screen']) document.getElementById(id).addEventListener('click', () => this.toStartScreen());
+        document.getElementById('btn-restart-from-pause').addEventListener('click', () => this.startGame());
         for (const [id, key] of [['btn-view-shape', 'viewShape'], ['btn-button-size', 'buttonSize'], ['btn-button-place', 'buttonPlace']]) {
           document.getElementById(id).addEventListener('click', () => this.cycleLayoutChoice(key));
         }
@@ -3204,6 +3207,8 @@
         if (Number.isInteger(saved.gravity) && saved.gravity >= 0) {
           this.setGravityLevel(Math.min(saved.gravity, 1), false);
         }
+        this.practiceOn = saved.practice === true;
+        this.showPractice();
         for (const orientation of ['portrait', 'landscape']) {
           const kept = saved.layout && saved.layout[orientation];
           for (const [key, values] of Object.entries(LAYOUT_CHOICES)) {
@@ -3262,7 +3267,8 @@
           // A replay plays at the gravity it was recorded with; keep the player's own
           gravity: this.replay ? this.replay.gravity : this.gravityLevel,
           layout: this.layoutChoices,
-          controls: this.controls
+          controls: this.controls,
+          practice: this.practiceOn || undefined
         });
       }
 
@@ -3294,7 +3300,7 @@
         if (waveNum > 1) {
           // Touch screens without a mouse probably have no keyboard either
           const touchOnly = window.matchMedia && matchMedia('(any-hover: none)').matches;
-          this.paletteHint = `${name.toUpperCase()} PALETTE - ${touchOnly ? 'CHANGE IT IN SETTINGS' : 'PRESS C TO CHANGE'}`;
+          this.paletteHint = `${name.toUpperCase()} THEME - ${touchOnly ? 'CHANGE IT IN SETTINGS' : 'PRESS C TO CHANGE'}`;
         }
       }
 
@@ -3304,21 +3310,6 @@
         document.documentElement.style.setProperty('--primary-color', theme.primary);
         document.documentElement.style.setProperty('--glow-color', theme.glow);
         for (const name of document.querySelectorAll('[data-theme-name]')) name.textContent = theme.name.toUpperCase();
-        // The palette button: the ship in the palette's ship color, or Nebula's starfighter
-        const shipIcon = document.querySelector('#theme-indicator path');
-        shipIcon.setAttribute('d', `M${SHIP_OUTLINE.map(([x, y]) => `${x} ${y}`).join(' L')} Z`);
-        shipIcon.setAttribute('stroke', theme.ship);
-        const art = document.getElementById('theme-ship-art');
-        document.getElementById('theme-indicator').classList.toggle('hidden', !!theme.realistic);
-        art.classList.toggle('hidden', !theme.realistic);
-        if (theme.realistic) {
-          const dpr = window.devicePixelRatio || 1;
-          art.width = Math.round(28 * dpr); art.height = Math.round(21 * dpr);
-          const c = art.getContext('2d');
-          c.setTransform(dpr, 0, 0, dpr, 0, 0);
-          c.clearRect(0, 0, 28, 21);
-          this.art.drawStarfighterIcon(c, 14, 10.5, 0, 26);
-        }
         this.requestRender();
       }
 
@@ -3345,16 +3336,31 @@
         }
       }
 
-      // Gravity is set between games (on the start and game over screens, or G there),
-      // not during one: games with it and without it have separate scores
+      // Gravity and Practice are set on the start screen, between games (games with
+      // gravity and without it have separate scores, and practice games aren't kept)
       toggleGravity() {
-        if (!this.canChangeGravity()) return;
+        if (!this.canChangeGameSettings()) return;
         this.setGravityLevel((this.gravityLevel + 1) % GRAVITY_LEVELS.length, true);
         this.persistSettings();
       }
 
-      canChangeGravity() {
-        return !this.replay && (this.state === 'START' || this.state === 'GAMEOVER');
+      togglePractice() {
+        if (!this.canChangeGameSettings()) return;
+        this.practiceOn = !this.practiceOn;
+        this.showPractice();
+        this.persistSettings();
+      }
+
+      canChangeGameSettings() {
+        return this.state === 'START' && !this.replay;
+      }
+
+      // The Practice setting, on the start screen
+      showPractice() {
+        for (const status of document.querySelectorAll('[data-practice-status]')) {
+          status.textContent = this.practiceOn ? 'ON' : 'OFF';
+          status.className = `status ${this.practiceOn ? 'lit' : 'dim'}`;
+        }
       }
 
       // Which score list counts: 0 without gravity, 1 with it. The high score and best
@@ -3485,7 +3491,7 @@
           const canStart = !e.repeat && !this.isModalOpen();
           if (e.key === 'r' || e.key === 'R') {
             if (canStart && (this.state === 'GAMEOVER' || this.state === 'PAUSED')) {
-              this.startGame(this.state === 'PAUSED' && this.practice);
+              this.startGame();
               e.preventDefault();
               return;
             }
@@ -3883,15 +3889,16 @@
         this.canHyperspace = true;
       }
 
-      // Start a new game and record it (see Replays). Practice: the ship can't be lost
-      // (nothing hits it, and hyperspace always works), and nothing is kept: no score, no
-      // replay, no palette reached.
-      startGame(practice = false) {
+      // Start a new game and record it (see Replays). Practice (start screen): the ship
+      // can't be lost (nothing hits it, a crash into the planet costs no ship, and
+      // hyperspace always works), so the game goes on until the player leaves it (Start
+      // Screen), and nothing is kept: no score, no replay, no palette reached.
+      startGame() {
         this.commitInitials(); // Play Again before saving the initials still keeps them
         if (this.replay) this.stopReplay();
-        this.practice = practice;
+        this.practice = this.practiceOn;
         const seed = Math.floor(Math.random() * 2 ** 32);
-        this.recording = practice ? null : { v: REPLAY_VERSION, seed, gravity: this.gravityLevel, frames: '', events: [] };
+        this.recording = this.practice ? null : { v: REPLAY_VERSION, seed, gravity: this.gravityLevel, frames: '', events: [] };
         this.beginGame(seed);
       }
 
@@ -3925,13 +3932,14 @@
         document.getElementById('screen-scores').classList.add('hidden');
         // Everything the replay will overwrite, to put back afterwards
         const keep = ['score', 'lives', 'wave', 'ship', 'asteroids', 'bullets', 'ufoBullets', 'ufo',
-          'particles', 'floatingTexts', 'gameOverTimer', 'waveTransitionTimer', 'waveTransitionText', 'paletteHint'];
+          'particles', 'floatingTexts', 'gameOverTimer', 'waveTransitionTimer', 'waveTransitionText', 'paletteHint', 'practice'];
         this.replay = {
           rec, label, frame: 0, event: 0, clock: 0, speed: 1,
           from: this.state, gravity: this.gravityLevel, theme: currentThemeIdx,
           saved: Object.fromEntries(keep.map((k) => [k, this[k]]))
         };
         this.setGravityLevel(rec.gravity, false);
+        this.practice = false; // (practice games aren't recorded)
         this.beginGame(rec.seed);
         document.getElementById('replay-label').textContent = label;
         this.setReplaySpeed(1);
@@ -4124,7 +4132,7 @@
           hitSize: 42,   // arcade collision units as a target
           hitterSize: 28, // added when the ship runs into something
           // No spawn shield, as in the arcade original; respawn waits for a clear area instead
-          invulnerable: this.practice && !this.replay ? Infinity : 0, // (no shield in play, as in the arcade, but in practice; tests set it above 0 so nothing can hit the ship)
+          invulnerable: this.practice ? Infinity : 0, // (no shield in play, as in the arcade, but in practice; tests set it above 0 so nothing can hit the ship)
           deadTimer: 0,
           hyperTimer: 0,
           hyperDoomed: false
@@ -4256,7 +4264,7 @@
 
       // Called when the hyperspace timer runs out
       exitHyperspace() {
-        if (this.ship.hyperDoomed && this.practice && !this.replay) this.ship.hyperDoomed = false;
+        if (this.ship.hyperDoomed && this.practice) this.ship.hyperDoomed = false;
         if (this.ship.hyperDoomed) {
           this.ship.hyperDoomed = false;
           this.addFloatingText(this.ship.x, this.ship.y, 'HYPERSPACE FAILED', '#c084fc', { rise: 25 });
@@ -4412,7 +4420,7 @@
           this.syncThrustSound();
           this.sound.silence();
           this.sound.suspendWhenIdle();
-          document.getElementById('btn-end-practice').classList.toggle('hidden', !this.practice);
+          document.getElementById('btn-pause-start-screen').classList.toggle('hidden', !!this.replay);
           this.showMenu('screen-pause');
         } else if (this.state === 'PAUSED') {
           // Not from behind the Hall of Fame or Help: close that first
@@ -4428,21 +4436,27 @@
         }
       }
 
-      // Practice, paused: back to the start screen (the rocks drift on behind it)
-      endPractice() {
-        if (this.state !== 'PAUSED' || !this.practice || this.isModalOpen()) return;
+      // Start Screen, from the pause menu (the game is dropped: it didn't end, so its
+      // score isn't saved, nor its recording) or the game over screen (where Gravity and
+      // Practice are set); the rocks drift on behind it
+      toStartScreen() {
+        if (!['PAUSED', 'GAMEOVER'].includes(this.state) || this.replay || this.isModalOpen()) return;
+        this.commitInitials();
+        this.recording = null;
         this.practice = false;
-        this.ship = null;
+        Object.assign(this, { ship: null, ufo: null, bullets: [], ufoBullets: [], waveTransitionTimer: 0, gameOverTimer: 0, paletteHint: '' });
+        this.sound.stopUfoSiren();
         this.state = 'START';
         this.showMenu('screen-start');
         this.scheduleFrame();
       }
 
-      onShipDeath() {
+      // (spared: in practice, a crash that costs no ship)
+      onShipDeath(spared = false) {
         this.sound.playExplosion('ship');
         this.createParticleBurst(this.ship.x, this.ship.y, 45, '#ef4444', 240);
 
-        this.lives--;
+        if (!spared) this.lives--;
         this.ship.deadTimer = 129 / ARCADE_FPS; // arcade respawn delay: 129 frames
 
         // No ships left: remove it for good (nothing can respawn it, collide with it or
@@ -4639,7 +4653,11 @@
 
             // Gravitational pull from central planet
             const planetDist = this.applyGravity(this.ship, dt, 1.0, 12);
-            if (planetDist < this.planet.radius + this.ship.radius && !(this.ship.invulnerable > 0)) this.onShipDeath();
+            // (in practice the ship crashes there too, though it costs no ship)
+            if (planetDist < this.planet.radius + this.ship.radius) {
+              if (!(this.ship.invulnerable > 0)) this.onShipDeath();
+              else if (this.practice) this.onShipDeath(true);
+            }
 
             // (Losing the last ship removes it: nothing left to move)
             if (this.ship) {
@@ -5117,7 +5135,7 @@
         ctx.translate(this.viewW / 2, 0);
         ctx.scale(s, s);
         ctx.textAlign = 'center';
-        ctx.fillText(this.practice && !this.replay ? 'PRACTICE' : `HI: ${Math.max(this.score, this.highScore).toLocaleString()}`, 0, 40);
+        ctx.fillText(this.practice ? 'PRACTICE' : `HI: ${Math.max(this.score, this.highScore).toLocaleString()}`, 0, 40);
         ctx.restore();
 
         // (out of the way of the quick settings buttons where they're over the playfield)

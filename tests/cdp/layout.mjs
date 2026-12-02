@@ -338,9 +338,9 @@ export default async function ({ send, ev, base, sleep }) {
   await sleep(600);
   ok('footer kept where hiding it gains nothing (883x852)', await ev(`getComputedStyle(document.querySelector('footer')).display !== 'none'`));
 
-  // When the footer's controls list and its "ASTEROIDS" would run together (735x574,
+  // When the footer's controls list and its "ASTEROIDS" would run together (650x574,
   // with a gesture strip so the footer stays), it drops "ASTEROIDS" rather than the list
-  await send('Emulation.setDeviceMetricsOverride', { width: 735, height: 574, deviceScaleFactor: 2.925, mobile: true });
+  await send('Emulation.setDeviceMetricsOverride', { width: 650, height: 574, deviceScaleFactor: 2.925, mobile: true });
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 27 } });
   await sleep(600);
   const fn = await ev(`(() => { const f = document.querySelector('footer'), shown = (sel) => !!f.querySelector(sel).offsetParent;

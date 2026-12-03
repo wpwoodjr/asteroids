@@ -1,9 +1,14 @@
 // Service worker: lets the game install as a PWA and run offline.
 // Bump CACHE_VERSION whenever the precached files change.
-const CACHE_VERSION = 'asteroids-v3';
+const CACHE_VERSION = 'asteroids-v4';
 // How long a page load waits for the network before using the cached copy (a poor
 // connection; the download carries on, for next time)
 const NETWORK_TIMEOUT = 3000;
+// Every fetch checks with the server ('no-cache': it sends the ETag and an unchanged
+// file costs only a "not modified" answer). Plain fetches go through the browser's HTTP
+// cache, and GitHub Pages lets that reuse files for 10 minutes, which held back a new
+// version that long.
+const CHECK = { cache: 'no-cache' };
 
 const APP_SHELL = [
   './',
@@ -40,14 +45,17 @@ self.addEventListener('fetch', (event) => {
   // Pages: network first so updates show up right away; the cached copy when offline,
   // or when the network takes longer than NETWORK_TIMEOUT (it's saved when it comes)
   if (request.mode === 'navigate') {
+    // (Saved without the query string: one copy of each page, always the latest. Saved
+    // with it, ?a and ?b were separate copies, and the lookup could find an older one.)
+    const key = request.url.split('?')[0];
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_VERSION);
-      const network = fetch(request).then((response) => {
-        if (response.ok) event.waitUntil(cache.put(request, response.clone()));
+      const network = fetch(request, CHECK).then((response) => {
+        if (response.ok) event.waitUntil(cache.put(key, response.clone()));
         return response;
       });
       event.waitUntil(network.catch(() => {})); // (let it finish after the cached copy is used)
-      const cached = (await cache.match(request, { ignoreSearch: true })) || (await cache.match('./asteroids.html'));
+      const cached = (await cache.match(key)) || (await cache.match('./asteroids.html'));
       if (!cached) return network;
       const late = new Promise((resolve) => setTimeout(() => resolve(cached), NETWORK_TIMEOUT));
       return Promise.race([network.catch(() => cached), late]);
@@ -59,7 +67,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_VERSION);
     const cached = await cache.match(request);
-    const refresh = fetch(request).then(async (response) => {
+    const refresh = fetch(request, CHECK).then(async (response) => {
       if (response.ok) await cache.put(request, response.clone());
       return response;
     }).catch(() => cached || Response.error());

@@ -1,6 +1,9 @@
 // PWA: service worker, manifest, Chrome installability, and offline play
 // (the web server is stopped partway through).
 import net from 'node:net';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 
 export default async function ({ send, ev, base, stopServer, sleep }) {
   const out = [];
@@ -28,11 +31,58 @@ export default async function ({ send, ev, base, stopServer, sleep }) {
   ok('app shell cached', cached.includes('/asteroids.html') && cached.includes('/icons/icon-192.png'), `${cached.length} entries`);
   ok('nothing from other sites cached', cached.every((u) => u.startsWith('/')), cached.filter((u) => !u.startsWith('/')).join(', '));
 
-  // A poor connection: the server takes the request and never answers. After
-  // NETWORK_TIMEOUT (3 s), the cached copy opens.
+  // Pages are saved without their query string: one copy each, always the latest
+  await send('Page.navigate', { url: `${url}?q=1` });
+  await sleep(2500);
+  const pages = await ev(`caches.keys().then((names) => caches.open(names[0])).then((c) => c.keys())
+    .then((reqs) => reqs.map((r) => r.url.replace(location.origin, '')).filter((u) => u.includes('.html')))`);
+  ok('pages cached without their query string', pages.length > 0 && pages.every((u) => !u.includes('?')), pages.join(', '));
+
+  // GitHub Pages lets browsers reuse files for 10 minutes (max-age=600). A new version
+  // still shows on the next load: the worker checks with the server each time. (A
+  // server like GitHub's, which adds a marker to the page for each new version)
   stopServer();
   await sleep(1000);
   const port = Number(new URL(base).port);
+  const root = new URL('../../', import.meta.url);
+  let deploy = 1, served = [];
+  const github = http.createServer((req, res) => {
+    let p = decodeURIComponent(new URL(req.url, base).pathname);
+    if (p.endsWith('/')) p += 'index.html';
+    let body;
+    try { body = fs.readFileSync(new URL('.' + p, root)); } catch (e) { res.writeHead(404); return res.end(); }
+    if (p === '/asteroids.html') body = Buffer.from(String(body).replace('</head>', `<script>window.__deploy = ${deploy};</script></head>`));
+    const etag = `"${crypto.createHash('sha1').update(body).digest('hex')}"`;
+    const headers = { 'Cache-Control': 'max-age=600', ETag: etag };
+    const fresh = req.headers['if-none-match'] === etag;
+    served.push(`${fresh ? 304 : 200} ${p}`);
+    if (fresh) { res.writeHead(304, headers); return res.end(); }
+    const type = { html: 'text/html', js: 'text/javascript', png: 'image/png', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' }[p.split('.').pop()];
+    res.writeHead(200, { ...headers, 'Content-Type': type || 'application/octet-stream' });
+    res.end(body);
+  });
+  const pageSockets = new Set();
+  github.on('connection', (s) => { pageSockets.add(s); s.on('close', () => pageSockets.delete(s)); });
+  await new Promise((resolve) => github.listen(port, '127.0.0.1', resolve));
+  await send('Page.navigate', { url });
+  await sleep(2500);
+  await send('Page.navigate', { url });
+  await sleep(2500);
+  const first = await ev('window.__deploy');
+  deploy = 2;
+  served = [];
+  await send('Page.navigate', { url });
+  await sleep(2500);
+  ok('a new version shows on the next load, though GitHub Pages says to reuse files for 10 minutes', first === 1 && (await ev('window.__deploy')) === 2,
+    `${first} then ${await ev('window.__deploy')}: ${served.join(', ')}`);
+  await send('Page.reload');
+  await sleep(2500);
+  ok('an unchanged page costs only a "not modified" answer', served.includes('304 /asteroids.html'), served.join(', '));
+  await new Promise((resolve) => { github.close(resolve); for (const s of pageSockets) s.destroy(); });
+  await sleep(500);
+
+  // A poor connection: the server takes the request and never answers. After
+  // NETWORK_TIMEOUT (3 s), the cached copy opens.
   const sockets = new Set();
   const silent = net.createServer((socket) => sockets.add(socket)); // (holds connections open, never answering)
   await new Promise((resolve) => silent.listen(port, '127.0.0.1', resolve));

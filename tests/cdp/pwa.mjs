@@ -52,6 +52,8 @@ export default async function ({ send, ev, base, stopServer, sleep }) {
     let body;
     try { body = fs.readFileSync(new URL('.' + p, root)); } catch (e) { res.writeHead(404); return res.end(); }
     if (p === '/asteroids.html') body = Buffer.from(String(body).replace('</head>', `<script>window.__deploy = ${deploy};</script></head>`));
+    // (from the third version, a new service worker too)
+    if (p === '/sw.js' && deploy >= 3) body = Buffer.from(String(body).replace(/const CACHE_VERSION = '[^']*';/, "const CACHE_VERSION = 'asteroids-test';"));
     const etag = `"${crypto.createHash('sha1').update(body).digest('hex')}"`;
     const headers = { 'Cache-Control': 'max-age=600', ETag: etag };
     const fresh = req.headers['if-none-match'] === etag;
@@ -78,6 +80,14 @@ export default async function ({ send, ev, base, stopServer, sleep }) {
   await send('Page.reload');
   await sleep(2500);
   ok('an unchanged page costs only a "not modified" answer', served.includes('304 /asteroids.html'), served.join(', '));
+  // A third version with a new service worker, which installs while the browser still
+  // holds the second (and may reuse it for 10 minutes): it must save the third. (The
+  // worker updates without loading a page, which would refresh the browser's copy first.)
+  deploy = 3;
+  await ev('navigator.serviceWorker.getRegistration().then((r) => r.update())');
+  let names;
+  for (let i = 0; i < 30 && JSON.stringify(names) !== '["asteroids-test"]'; i++) { await sleep(200); names = await ev('caches.keys()'); }
+  ok('a new service worker installs and replaces the old cache', JSON.stringify(names) === '["asteroids-test"]', JSON.stringify(names));
   await new Promise((resolve) => { github.close(resolve); for (const s of pageSockets) s.destroy(); });
   await sleep(500);
 
@@ -101,11 +111,12 @@ export default async function ({ send, ev, base, stopServer, sleep }) {
   await sleep(500);
   await send('Page.navigate', { url });
   await sleep(3000);
-  const offline = await ev(`(async () => ({ title: document.title, game: !!window.__asteroidsGameInstance,
+  const offline = await ev(`(async () => ({ title: document.title, game: !!window.__asteroidsGameInstance, deploy: window.__deploy,
     tw: getComputedStyle(document.getElementById('screen-pause')).position, // never enlarged (see fitOverlay)
     fonts: await Promise.all(["10px 'Press Start 2P'", "10px 'Share Tech Mono'"].map((f) => document.fonts.load(f)))
       .then((faces) => faces.every((list) => list.length > 0 && list.every((f) => f.status === 'loaded'))) }))()`);
   ok('loads offline', offline?.game && offline.title.startsWith('Asteroids'), JSON.stringify(offline));
+  ok('offline: the latest version, saved from the server by the new service worker', offline?.deploy === 3, `version ${offline?.deploy}`);
   ok('styles work offline', offline?.tw === 'absolute', offline?.tw);
   ok('fonts work offline', offline?.fonts === true);
   await send('Page.navigate', { url: `${base}/` });

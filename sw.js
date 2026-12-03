@@ -1,6 +1,6 @@
 // Service worker: lets the game install as a PWA and run offline.
 // Bump CACHE_VERSION whenever the precached files change.
-const CACHE_VERSION = 'asteroids-v4';
+const CACHE_VERSION = 'asteroids-v5';
 // How long a page load waits for the network before using the cached copy (a poor
 // connection; the download carries on, for next time)
 const NETWORK_TIMEOUT = 3000;
@@ -24,7 +24,10 @@ const APP_SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_VERSION);
-    await cache.addAll(APP_SHELL);
+    // Straight from the server ('reload'), not the browser's HTTP cache: installed
+    // within 10 minutes of a visit, it could otherwise save the previous version, which
+    // GitHub Pages lets the browser keep, and the first offline launch would open it
+    await cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' })));
     await self.skipWaiting();
   })());
 });

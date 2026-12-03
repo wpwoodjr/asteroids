@@ -212,6 +212,20 @@ window.addEventListener('load', () => setTimeout(async () => {
     ok('unmuting wakes it', sleepy.ctx.state === 'running');
     clearTimeout(sleepy.suspendTimer);
     ok('waits long enough for the longest sound (ship explosion, 3 s)', new SoundEngine().suspendDelay >= 3500);
+    // iPhone/iPad: 'playback' (heard with the silent switch on), but only once sound
+    // plays: it stops the player's music, so not while muted. (A stand-in API:
+    // Chromium doesn't have it)
+    Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' }, configurable: true });
+    const phone = new SoundEngine();
+    phone.ctx = fakeCtx('suspended');
+    phone.masterGain = { gain: { setValueAtTime() {} } };
+    phone.setMuted(true);
+    phone.ensureActive();
+    ok('iPhone: muted, the audio session is left alone (the player\'s music keeps playing)', navigator.audioSession.type === 'auto', navigator.audioSession.type);
+    phone.setMuted(false);
+    ok('iPhone: once sound plays, the audio session is playback (heard with the silent switch on)', navigator.audioSession.type === 'playback', navigator.audioSession.type);
+    clearTimeout(phone.suspendTimer);
+    delete navigator.audioSession;
     g.startGame();
     ok('game is not idle while playing', !g.sound.isIdle());
     g.togglePause();

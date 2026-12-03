@@ -925,6 +925,12 @@
       ensureActive() {
         if (!this.ctx) this.init();
         if (this.muted) return; // stays asleep (see suspendWhenIdle)
+        // iPhone/iPad (Safari 16.4+; Chrome lacks the API): play even with the silent
+        // switch on. This stops the player's music, so only once sound actually plays:
+        // not at load, and not while muted. The in-game mute still silences it.
+        if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+          try { navigator.audioSession.type = 'playback'; } catch (e) {}
+        }
         if (this.ctx && this.ctx.state === 'suspended') {
           this.ctx.resume();
         }

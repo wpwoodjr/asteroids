@@ -1596,6 +1596,22 @@
     const BEST_REPLAY_KEYS = [REPLAY_KEYS.best, REPLAY_KEYS.bestGravity];
 
     // Small, fast seeded generator (mulberry32): returns numbers in [0, 1) like Math.random
+    // The Fullscreen API, or Safari's webkit-prefixed one where that's all there is (iPads
+    // before iPadOS 16.4; iPhones have neither: only videos go fullscreen there)
+    const fullscreenEnabled = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+    const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+    // (A promise either way: the prefixed calls return nothing)
+    function requestFullscreen(el) {
+      const request = el.requestFullscreen || el.webkitRequestFullscreen;
+      return request ? Promise.resolve(request.call(el)) : Promise.reject(new Error('no fullscreen'));
+    }
+    function exitFullscreen() {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      return exit ? Promise.resolve(exit.call(document)) : Promise.resolve();
+    }
+    // Only the prefixed event where the plain one doesn't exist (Chrome fires both)
+    const FULLSCREEN_CHANGE = 'onfullscreenchange' in document ? 'fullscreenchange' : 'webkitfullscreenchange';
+
     function seededRandom(seed) {
       let a = seed >>> 0;
       return () => {
@@ -2397,7 +2413,7 @@
           button.addEventListener('click', () => this.toggleFullscreen());
         }
         document.getElementById('btn-audio').addEventListener('click', () => this.toggleAudio());
-        document.addEventListener('fullscreenchange', () => {
+        document.addEventListener(FULLSCREEN_CHANGE, () => {
           this.resize();
           this.updateFullscreenAvailability();
           // Some phones animate into fullscreen; lay out again once it has settled
@@ -2671,7 +2687,7 @@
       // Android is stuck at a larger display scale than the screen reports: the screen
       // 883 wide, the page 735, its units 1.2 times bigger.)
       tapsPlacePage() {
-        const browserWindow = matchMedia('(display-mode: browser)').matches && !document.fullscreenElement;
+        const browserWindow = matchMedia('(display-mode: browser)').matches && !fullscreenElement();
         const fillsScreen = Math.abs(outerWidth - screen.width) <= 2 && Math.abs(outerHeight - screen.height) <= 2;
         const sameUnits = Math.abs(outerWidth - innerWidth) <= 2 && (!window.visualViewport || Math.abs(visualViewport.scale - 1) < 0.01);
         return browserWindow && fillsScreen && sameUnits;
@@ -3195,8 +3211,8 @@
       // But in desktop mode (a Googlebook, or a phone's desktop mode) the app opens in a
       // window though it says it's fullscreen: there the button is offered.
       canToggleFullscreen() {
-        if (!document.fullscreenEnabled) return false;
-        if (document.fullscreenElement) return true;
+        if (!fullscreenEnabled()) return false;
+        if (fullscreenElement()) return true;
         return !(this.fullscreenAppQuery && this.fullscreenAppQuery.matches) || this.appInWindow();
       }
 
@@ -3210,7 +3226,7 @@
       updateFullscreenAvailability() {
         const available = this.canToggleFullscreen();
         for (const button of [document.getElementById('btn-fullscreen'), ...document.querySelectorAll('[data-fullscreen-toggle]')]) button.classList.toggle('hidden', !available);
-        const on = !!document.fullscreenElement;
+        const on = !!fullscreenElement();
         document.getElementById('btn-fullscreen').classList.toggle('on', on);
         for (const status of document.querySelectorAll('[data-fullscreen-status]')) {
           status.textContent = on ? 'ON' : 'OFF';
@@ -3222,10 +3238,10 @@
       toggleFullscreen() {
         if (!this.canToggleFullscreen()) return;
         try {
-          if (!document.fullscreenElement) {
-            document.documentElement.requestFullscreen().catch(() => {});
+          if (!fullscreenElement()) {
+            requestFullscreen(document.documentElement).catch(() => {});
           } else {
-            document.exitFullscreen().catch(() => {});
+            exitFullscreen().catch(() => {});
           }
         } catch (e) {}
       }
@@ -5397,7 +5413,7 @@
           return [
             'SCREEN AND WINDOW',
             row('screen', `${screen.width}x${screen.height} CSS px, ${devicePixelRatio} screen px each (available ${screen.availWidth}x${screen.availHeight})`),
-            row('mode', `${modes.join(', ') || '?'}${modes[0] === 'fullscreen' && g && g.appInWindow() ? ' (in a window)' : ''}${document.fullscreenElement ? ', fullscreen' : ''}`),
+            row('mode', `${modes.join(', ') || '?'}${modes[0] === 'fullscreen' && g && g.appInWindow() ? ' (in a window)' : ''}${fullscreenElement() ? ', fullscreen' : ''}`),
             row('browser window', `${outerWidth}x${outerHeight} at ${screenX},${screenY}`),
             row('page', `${innerWidth}x${innerHeight} (scrolls to ${document.documentElement.scrollWidth}x${document.documentElement.scrollHeight}), zoom ${window.visualViewport ? visualViewport.scale.toFixed(2) : '?'}`),
             row('CSS heights', `100dvh ${cssHeight('100dvh')}, 100vh ${cssHeight('100vh')}`),
@@ -5414,7 +5430,7 @@
             row('tap measuring', (() => {
               const off = [
                 !(parseFloat(p.paddingBottom) > 0) && 'no gesture strip reported',
-                (!matchMedia('(display-mode: browser)').matches || document.fullscreenElement) && 'not a browser window (fullscreen or the app)',
+                (!matchMedia('(display-mode: browser)').matches || fullscreenElement()) && 'not a browser window (fullscreen or the app)',
                 (Math.abs(outerWidth - screen.width) > 2 || Math.abs(outerHeight - screen.height) > 2) && `browser window ${outerWidth}x${outerHeight} smaller than the screen`,
                 Math.abs(outerWidth - innerWidth) > 2 && `screen and page units differ (browser window ${outerWidth} wide, page ${innerWidth})`,
                 window.visualViewport && Math.abs(visualViewport.scale - 1) >= 0.01 && 'page zoomed',
@@ -5485,7 +5501,7 @@
         const showFullscreen = () => {
           if (!panel.isConnected) { window.removeEventListener('asteroids-layout', showFullscreen); return; }
           const g = window.__asteroidsGameInstance;
-          fullscreen.textContent = `Fullscreen: ${document.fullscreenElement ? 'on' : 'off'}`;
+          fullscreen.textContent = `Fullscreen: ${fullscreenElement() ? 'on' : 'off'}`;
           fullscreen.hidden = !(g && g.canToggleFullscreen());
         };
         fullscreen.addEventListener('click', () => { const g = window.__asteroidsGameInstance; if (g) g.toggleFullscreen(); });
@@ -5564,7 +5580,8 @@
     // Offline support and PWA install (service workers need http(s), not file://)
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service worker registration failed:', e));
+        // ('none': the browser checks sw.js with the server, never its HTTP cache)
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('Service worker registration failed:', e));
       });
     }
   </script>

@@ -33,7 +33,7 @@ The game is a Progressive Web App (PWA). From the [live site](https://wpwoodjr.g
 - **iPhone/iPad (Safari):** Share → **Add to Home Screen**
 - **Desktop Chrome/Edge:** the install icon in the address bar
 
-The installed app opens fullscreen and works offline. The offline support only works over `http(s)`, not when you open the file directly.
+The installed app opens fullscreen and works offline. A new version reaches you the next time you open the game; on a slow connection it opens from its saved copy after 3 seconds and picks up the new version next time. The offline support only works over `http(s)`, not when you open the file directly.
 
 ## Controls
 

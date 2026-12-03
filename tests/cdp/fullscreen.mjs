@@ -92,11 +92,28 @@ export default async function ({ send, ev, base, sleep }) {
   ic = await icon();
   ok('quick settings Fullscreen button leaves fullscreen, showing the enter icon', !ic.on && !ic.exitIcon, JSON.stringify(ic));
 
+  // (Chromium has the prefixed API too, so both go)
   ok('no Fullscreen API (iPhone): hidden', await ev(`(() => {
-    Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
+    for (const name of ['fullscreenEnabled', 'webkitFullscreenEnabled']) Object.defineProperty(document, name, { value: false, configurable: true });
     const r = !window.__asteroidsGameInstance.canToggleFullscreen();
     delete document.fullscreenEnabled;
+    delete document.webkitFullscreenEnabled;
     return r;
+  })()`));
+  // Safari before 16.4 (iPads) has only the webkit-prefixed API, whose calls return nothing
+  ok('only the webkit-prefixed API (older iPads): offered, and the button uses it', await ev(`(() => {
+    const el = document.documentElement;
+    Object.defineProperty(document, 'fullscreenEnabled', { value: undefined, configurable: true });
+    Object.defineProperty(el, 'requestFullscreen', { value: undefined, configurable: true });
+    let called = false;
+    const orig = el.webkitRequestFullscreen;
+    el.webkitRequestFullscreen = () => { called = true; };
+    const g = window.__asteroidsGameInstance, offered = g.canToggleFullscreen();
+    g.toggleFullscreen();
+    el.webkitRequestFullscreen = orig;
+    delete document.fullscreenEnabled;
+    delete el.requestFullscreen;
+    return offered && called;
   })()`));
   return out;
 }

@@ -3664,6 +3664,17 @@
           });
         }
 
+        // A finger resting on the game (the playfield, or between the touch controls) is a
+        // long press to Android Chrome, and the phone buzzes, even with the menu cancelled.
+        // Cancelling its touchstart keeps the touch from the browser (no click either, and
+        // nothing there needs one). Not on buttons, menus or panels: their taps need
+        // clicks, and panels scroll. (The buttons and move pad cancel their own.)
+        const gameSurface = (target) => target instanceof Element && !target.closest('button, a, input, select, textarea, label')
+          && (target.matches('main, #game-frame, #game-canvas') || !!target.closest('#touch-controls'));
+        document.addEventListener('touchstart', (e) => {
+          if ([...e.changedTouches].some((t) => gameSurface(t.target))) e.preventDefault();
+        }, { passive: false });
+
         // The ship's buttons do nothing during a replay; Pause still works
         const bindTouch = (id, onDown, onUp, duringReplay = false) => {
           const el = document.getElementById(id);

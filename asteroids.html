@@ -3742,6 +3742,9 @@
           el.addEventListener('pointerup', lift);
           el.addEventListener('pointercancel', lift);
           el.addEventListener('lostpointercapture', lift);
+          // (as on the buttons: a finger held still is otherwise a long press to Android
+          // Chrome, and the phone buzzes. Pointer events still arrive.)
+          el.addEventListener('touchstart', (e) => { if (this.gestureControls && !this.aimControls) e.preventDefault(); }, { passive: false });
         };
         // (the latest finger to move on the pad steers)
         let steering = null;
@@ -3782,11 +3785,21 @@
           dialEl.classList.toggle('aiming', this.aim !== null);
           dialEl.classList.toggle('thrusting', this.keys.thrust);
         };
+        // A touch that steers the dial: during a game, near enough, and not on a button
+        const onDial = (x, y, target) => {
+          const d = this.dial;
+          if (!this.aimControls || !d || this.state !== 'PLAYING') return false;
+          if (target instanceof Element && target.closest('button, a, input, select, textarea, label')) return false;
+          return Math.hypot(x - d.x, y - d.y) <= d.r + AIM_REACH;
+        };
+        // (held still on the dial, a finger is otherwise a long press to Android Chrome,
+        // and the phone buzzes. Pointer events still arrive.)
+        document.addEventListener('touchstart', (e) => {
+          if ([...e.changedTouches].some((t) => onDial(t.clientX, t.clientY, t.target))) e.preventDefault();
+        }, { passive: false });
         document.addEventListener('pointerdown', (e) => {
           const d = this.dial;
-          if (!this.aimControls || !d || this.state !== 'PLAYING' || e.pointerType === 'mouse') return;
-          if (e.target instanceof Element && e.target.closest('button, a, input, select, textarea, label')) return;
-          if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > d.r + AIM_REACH) return;
+          if (e.pointerType === 'mouse' || !onDial(e.clientX, e.clientY, e.target)) return;
           e.preventDefault();
           this.sound.ensureActive();
           aimSteering = { id: e.pointerId, x: e.clientX, y: e.clientY, thrust: Math.hypot(e.clientX - d.x, e.clientY - d.y) <= d.r * AIM_INNER };

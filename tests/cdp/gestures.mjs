@@ -24,6 +24,19 @@ export default async function ({ send, ev, base, sleep }) {
   const middle = (id) => ev(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   const keys = () => ev(`(() => { const k = ${g}.keys; return { left: k.left, right: k.right, thrust: k.thrust, bullets: ${g}.shots || 0 }; })()`);
   const touch = async (type, points) => { await send('Input.dispatchTouchEvent', { type, touchPoints: points }); await sleep(60); };
+  // A finger held still (with a real finger's jitter) for 1.2 s, then lifted: the keys
+  // while held, and whether the browser made a click from it. A click means the touch
+  // went through the browser's gesture detection, which on Android Chrome makes a still
+  // finger a long press, and the phone buzzes.
+  await ev(`window.__clicks = 0; addEventListener('click', () => window.__clicks++, true)`);
+  const hold = async (x, y, id) => {
+    await ev('window.__clicks = 0');
+    await touch('touchStart', [{ x, y, id }]);
+    for (let i = 1; i <= 12; i++) { await sleep(40); await touch('touchMove', [{ x: x + (i % 2), y, id }]); }
+    const held = await keys();
+    await touch('touchEnd', []); await sleep(300);
+    return { held, clicks: await ev('window.__clicks') };
+  };
 
   // The move pad: a finger landing in its middle thrusts until it lifts, turning too as it
   // slides to either side; one landing to either side only turns, wherever it slides
@@ -69,6 +82,8 @@ export default async function ({ send, ev, base, sleep }) {
   await touch('touchEnd', []);
   k = await keys();
   ok('move pad: lifted, it stops turning', only(k), JSON.stringify(k));
+  let h = await hold(turn.x, turn.y, 3);
+  ok('move pad: a finger held still thrusts throughout, and stays out of the browser\'s long press (no buzz on Android)', only(h.held, 'thrust') && h.clicks === 0, JSON.stringify(h));
 
   // Fire just fires, as a finger lands, while the other thumb steers
   // (counting the shots: a bullet can hit a rock of the next wave and be gone)
@@ -185,6 +200,10 @@ export default async function ({ send, ev, base, sleep }) {
   k = await keys();
   ok('aim dial: one landing further off is not taken for it', p && only(k) && (await aim()) === null, `${JSON.stringify(p)} ${JSON.stringify(k)}`);
   await touch('touchEnd', []);
+  h = await hold(at.x, at.y, 13);
+  ok('aim dial: a finger held still thrusts throughout, and stays out of the browser\'s long press (no buzz on Android)', only(h.held, 'thrust') && h.clicks === 0, JSON.stringify(h));
+  h = p ? await hold(p.x, p.y, 14) : null;
+  ok('aim dial: a touch further off is left to the browser (it still makes a click)', h && only(h.held) && h.clicks === 1, JSON.stringify(h));
   const hyper = await middle('btn-touch-hyperspace');
   await touch('touchStart', [{ x: hyper.x, y: hyper.y, id: 12 }]);
   k = await keys();

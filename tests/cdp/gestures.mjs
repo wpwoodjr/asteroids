@@ -203,7 +203,16 @@ export default async function ({ send, ev, base, sleep }) {
   h = await hold(at.x, at.y, 13);
   ok('aim dial: a finger held still thrusts throughout, and stays out of the browser\'s long press (no buzz on Android)', only(h.held, 'thrust') && h.clicks === 0, JSON.stringify(h));
   h = p ? await hold(p.x, p.y, 14) : null;
-  ok('aim dial: a touch further off is left to the browser (it still makes a click)', h && only(h.held) && h.clicks === 1, JSON.stringify(h));
+  ok('aim dial: a finger held further off is not taken for it, and on the playfield doesn\'t buzz either', h && only(h.held) && h.clicks === 0, JSON.stringify(h));
+  // Paused, the dial does nothing, and a finger resting there still doesn't buzz; the
+  // pause menu's buttons keep the browser's handling (a tap is a click)
+  await ev(`${g}.togglePause()`); await sleep(300);
+  h = await hold(at.x, at.y, 15);
+  ok('paused: a finger held on the dial does nothing and doesn\'t buzz', only(h.held) && h.clicks === 0 && (await ev(`${g}.state`)) === 'PAUSED', JSON.stringify(h));
+  const resume = await middle('btn-resume-game');
+  await ev('window.__clicks = 0');
+  await touch('touchStart', [{ ...resume, id: 16 }]); await touch('touchEnd', []); await sleep(300);
+  ok('paused: a tap on Resume still works', (await ev('window.__clicks')) === 1 && (await ev(`${g}.state`)) === 'PLAYING');
   const hyper = await middle('btn-touch-hyperspace');
   await touch('touchStart', [{ x: hyper.x, y: hyper.y, id: 12 }]);
   k = await keys();
